@@ -316,6 +316,36 @@ func (_m *Usecase) PullRequestsGenerator(params interface{}) ([]configmodels.Gen
 	return r0, r1
 }
 
+// Releases provides a mock function with given fields: params
+func (_m *Usecase) Releases(params *models.ListParams) (*monitorormodels.Tile, error) {
+	ret := _m.Called(params)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Releases")
+	}
+
+	var r0 *monitorormodels.Tile
+	var r1 error
+	if rf, ok := ret.Get(0).(func(*models.ListParams) (*monitorormodels.Tile, error)); ok {
+		return rf(params)
+	}
+	if rf, ok := ret.Get(0).(func(*models.ListParams) *monitorormodels.Tile); ok {
+		r0 = rf(params)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*monitorormodels.Tile)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(*models.ListParams) error); ok {
+		r1 = rf(params)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
 // RepositoriesGenerator provides a mock function with given fields: params
 func (_m *Usecase) RepositoriesGenerator(params interface{}) ([]configmodels.GeneratedTile, error) {
 	ret := _m.Called(params)

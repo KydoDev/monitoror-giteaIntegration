@@ -49,6 +49,7 @@ export default defineComponent({
         case TileType.GitHubActions:
         case TileType.GitHubMilestones:
         case TileType.GitHubCommits:
+        case TileType.GitHubReleases:
         case TileType.GitHubRepository:
           return TileIconId.GitHub
 

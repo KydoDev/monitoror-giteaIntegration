@@ -304,6 +304,35 @@ func TestCommits(t *testing.T) {
 	}
 }
 
+func TestReleases(t *testing.T) {
+	owner := &models.Owner{Repositories: []models.OwnerRepository{
+		{Name: "api", LatestRelease: &models.Release{Tag: "v2.1.0-rc.1", Date: boardNow.Add(-3 * time.Hour), Prerelease: true}},
+		{Name: "web", LatestRelease: &models.Release{Tag: "v1.4.2", Date: boardNow.Add(-time.Hour)}},
+		{Name: "cli", LatestRelease: &models.Release{Tag: "v0.9", Date: boardNow.AddDate(0, 0, -40)}},
+		{Name: "old", Archived: true, LatestRelease: &models.Release{Tag: "v9", Date: boardNow}},
+		{Name: "docs"},
+	}}
+	mockRepository := new(mocks.Repository)
+	mockRepository.On("GetOwner", "acme").Return(owner, nil)
+
+	tile, err := newBoardUsecase(mockRepository).Releases(&models.ListParams{Owner: "acme", Limit: 2})
+	if assert.NoError(t, err) {
+		assert.Equal(t, coreModels.SuccessStatus, tile.Status)
+		assert.Equal(t, []string{"3"}, tile.Metrics.Values)
+		assert.Equal(t, []coreModels.TileItem{
+			{Label: "web · v1.4.2", Detail: "1h"},
+			{Label: "api · v2.1.0-rc.1", Detail: "3h", Tag: "pre-release"},
+		}, tile.Items)
+	}
+
+	mockRepository = new(mocks.Repository)
+	mockRepository.On("GetOwner", "acme").Return(nil, errors.New("boom"))
+	_, err = newBoardUsecase(mockRepository).Releases(&models.ListParams{Owner: "acme"})
+	if assert.Error(t, err) {
+		assert.Equal(t, "unable to load releases", err.Error())
+	}
+}
+
 func TestRepository_RunningBuild(t *testing.T) {
 	mockRepository := new(mocks.Repository)
 	mockRepository.On("GetOwner", "acme").Return(boardOwner(), nil)

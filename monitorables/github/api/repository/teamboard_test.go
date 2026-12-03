@@ -261,6 +261,32 @@ func TestRepository_GetWorkflowRuns_NotFound(t *testing.T) {
 	assert.Equal(t, `github returned status 404: {"message":"Not Found"}`, err.Error())
 }
 
+func TestRepository_GetOwner_Releases(t *testing.T) {
+	repository := initGraphqlRepository(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, `{"data":{"repositoryOwner":{"__typename":"User","repositories":{"nodes":[
+			{"name":"released","releases":{"nodes":[
+				{"tagName":"v3","publishedAt":null,"isPrerelease":false,"isDraft":true},
+				{"tagName":"v2-rc","publishedAt":"2026-11-19T10:00:00Z","isPrerelease":true,"isDraft":false}]},
+			 "tags":{"nodes":[{"name":"v3","target":{"committedDate":"2026-11-20T10:00:00Z"}}]}},
+			{"name":"tagged","releases":{"nodes":[]},
+			 "tags":{"nodes":[{"name":"v1","target":{"committedDate":"2026-11-18T10:00:00Z"}}]}},
+			{"name":"annotated","releases":{"nodes":[]},
+			 "tags":{"nodes":[{"name":"v0","target":{"tagger":{"date":"2026-11-17T10:00:00Z"}}}]}},
+			{"name":"none","releases":{"nodes":[]},"tags":{"nodes":[]}}
+		]}}}}`)
+	})
+
+	owner, err := repository.GetOwner("acme")
+	if assert.NoError(t, err) {
+		day := func(d int) time.Time { return time.Date(2026, 11, d, 10, 0, 0, 0, time.UTC) }
+		// A draft is skipped; without release, the latest tag is used
+		assert.Equal(t, &models.Release{Tag: "v2-rc", Date: day(19), Prerelease: true}, owner.Repositories[0].LatestRelease)
+		assert.Equal(t, &models.Release{Tag: "v1", Date: day(18)}, owner.Repositories[1].LatestRelease)
+		assert.Equal(t, &models.Release{Tag: "v0", Date: day(17)}, owner.Repositories[2].LatestRelease)
+		assert.Nil(t, owner.Repositories[3].LatestRelease)
+	}
+}
+
 func TestRepository_GetCommitActivity(t *testing.T) {
 	status := http.StatusAccepted
 	repository := initGraphqlRepository(t, func(w http.ResponseWriter, r *http.Request) {

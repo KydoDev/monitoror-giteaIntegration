@@ -122,6 +122,7 @@ const LIST_TILE_TYPES: TileType[] = [
   TileType.GitHubActions,
   TileType.GitHubMilestones,
   TileType.GitHubCommits,
+  TileType.GitHubReleases,
 ]
 
 export default defineComponent({

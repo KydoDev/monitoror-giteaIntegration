@@ -125,6 +125,7 @@
               <li><a href="#tile-github-actions">GITHUB-ACTIONS</a></li>
               <li><a href="#tile-github-milestones">GITHUB-MILESTONES</a></li>
               <li><a href="#tile-github-commits">GITHUB-COMMITS</a></li>
+              <li><a href="#tile-github-releases">GITHUB-RELEASES</a></li>
               <li><a href="#tile-github-repository">GITHUB-REPOSITORY</a></li>
               <li><a href="#tile-generate-github-repository"><span class="tag-generate">GENERATE:</span>GITHUB-REPOSITORY</a></li>
             </ul>
@@ -2320,6 +2321,46 @@ MO_MONITORABLE_GITHUB_COUNTCACHEEXPIRATION=30000
   "params": {
     "owner": "monitoror",
     "limit": 10
+  }
+}
+        </code></pre>
+      </div>
+
+      <h4 id="tile-github-releases">GITHUB-RELEASES</h4>
+
+      <p>
+        Show the latest release of each repository of a GitHub organization or user, newest first: repository, tag
+        and age, with a <code>pre-release</code> tag. A repository without release shows its latest tag instead;
+        drafts are not shown.
+      </p>
+
+      <p class="note">
+        <span class="tag">Note</span>
+        Reads the 100 most recently pushed repositories, refreshed every minute, with the other team board tiles.
+        Requires UI configuration <code>"version": "2.1"</code> or higher.
+      </p>
+
+      <h5 class="m-documentation--configuration-side-title">UI configuration</h5>
+
+      <dl>
+        <dt><code>owner</code> <code class="type">string</code> <span class="required">required</span></dt>
+        <dd>
+          GitHub organization or user login (from URL)
+        </dd>
+
+        <dt><code>limit</code> <code class="type">number</code></dt>
+        <dd>
+          Number of releases listed, from 1 to 20 <br>
+          <span class="tag">Default:</span> <code>5</code>
+        </dd>
+      </dl>
+
+      <div class="m-documentation--example">
+        <pre class="example"><code class="language-json">
+{
+  "type": "GITHUB-RELEASES",
+  "params": {
+    "owner": "monitoror"
   }
 }
         </code></pre>

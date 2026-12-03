@@ -20,6 +20,7 @@ const (
 	GithubActionsTileType      coreModels.TileType = "GITHUB-ACTIONS"
 	GithubMilestonesTileType   coreModels.TileType = "GITHUB-MILESTONES"
 	GithubCommitsTileType      coreModels.TileType = "GITHUB-COMMITS"
+	GithubReleasesTileType     coreModels.TileType = "GITHUB-RELEASES"
 	GithubRepositoryTileType   coreModels.TileType = "GITHUB-REPOSITORY"
 )
 
@@ -35,6 +36,7 @@ type (
 		Actions(params *models.ListParams) (*coreModels.Tile, error)
 		Milestones(params *models.ListParams) (*coreModels.Tile, error)
 		Commits(params *models.ListParams) (*coreModels.Tile, error)
+		Releases(params *models.ListParams) (*coreModels.Tile, error)
 		Repository(params *models.RepositoryParams) (*coreModels.Tile, error)
 
 		PullRequestsGenerator(params interface{}) ([]uiConfigModels.GeneratedTile, error)

@@ -306,6 +306,49 @@ func (gu *githubUsecase) Commits(params *models.ListParams) (*coreModels.Tile, e
 	return tile, nil
 }
 
+// Releases lists the latest release (or tag) of each repository, newest first
+func (gu *githubUsecase) Releases(params *models.ListParams) (*coreModels.Tile, error) {
+	tile := coreModels.NewTile(api.GithubReleasesTileType).WithMetrics(coreModels.NumberUnit)
+	tile.Label = "Releases"
+
+	owner, err := gu.owner(params.Owner)
+	if err != nil {
+		return nil, &coreModels.MonitororError{Err: err, Tile: tile, Message: errorMessage(err, "unable to load releases")}
+	}
+
+	type repositoryRelease struct {
+		repository string
+		release    models.Release
+	}
+	var releases []repositoryRelease
+	for _, repository := range owner.Repositories {
+		if repository.Archived || repository.LatestRelease == nil {
+			continue
+		}
+		releases = append(releases, repositoryRelease{repository.Name, *repository.LatestRelease})
+	}
+	sort.SliceStable(releases, func(i, j int) bool { return releases[i].release.Date.After(releases[j].release.Date) })
+
+	now := gu.now()
+	tile.Status = coreModels.SuccessStatus
+	tile.Metrics.Values = []string{strconv.Itoa(len(releases))}
+	for i, r := range releases {
+		if i == limitOr(params.Limit) {
+			break
+		}
+		item := coreModels.TileItem{
+			Label:  fmt.Sprintf("%s · %s", r.repository, r.release.Tag),
+			Detail: teamboard.HumanizeAge(now, r.release.Date),
+		}
+		if r.release.Prerelease {
+			item.Tag = "pre-release"
+		}
+		tile.Items = append(tile.Items, item)
+	}
+
+	return tile, nil
+}
+
 // Repository sums up a repository: build status of the default branch (from its workflow runs),
 // commit activity of the last weeks, open pull requests, issues and bugs, next milestone.
 func (gu *githubUsecase) Repository(params *models.RepositoryParams) (*coreModels.Tile, error) {

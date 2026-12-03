@@ -31,6 +31,7 @@ type Monitorable struct {
 	actionsTileEnabler      registry.TileEnabler
 	milestonesTileEnabler   registry.TileEnabler
 	commitsTileEnabler      registry.TileEnabler
+	releasesTileEnabler     registry.TileEnabler
 	repositoryTileEnabler   registry.TileEnabler
 }
 
@@ -48,6 +49,7 @@ func NewMonitorable(store *store.Store) *Monitorable {
 	m.actionsTileEnabler = store.Registry.RegisterTile(api.GithubActionsTileType, versions.Version2001, m.GetVariantsNames())
 	m.milestonesTileEnabler = store.Registry.RegisterTile(api.GithubMilestonesTileType, versions.Version2001, m.GetVariantsNames())
 	m.commitsTileEnabler = store.Registry.RegisterTile(api.GithubCommitsTileType, versions.Version2001, m.GetVariantsNames())
+	m.releasesTileEnabler = store.Registry.RegisterTile(api.GithubReleasesTileType, versions.Version2001, m.GetVariantsNames())
 	m.repositoryTileEnabler = store.Registry.RegisterTile(api.GithubRepositoryTileType, versions.Version2001, m.GetVariantsNames())
 
 	return m
@@ -72,6 +74,7 @@ func (m *Monitorable) Enable(variantName coreModels.VariantName) {
 	routeActions := routeGroup.GET("/actions", delivery.GetActions)
 	routeMilestones := routeGroup.GET("/milestones", delivery.GetMilestones)
 	routeCommits := routeGroup.GET("/commits", delivery.GetCommits)
+	routeReleases := routeGroup.GET("/releases", delivery.GetReleases)
 	routeRepository := routeGroup.GET("/repository", delivery.GetRepository)
 
 	// EnableTile data for config hydration
@@ -84,5 +87,6 @@ func (m *Monitorable) Enable(variantName coreModels.VariantName) {
 	m.actionsTileEnabler.Enable(variantName, &githubModels.ListParams{}, routeActions.Path)
 	m.milestonesTileEnabler.Enable(variantName, &githubModels.ListParams{}, routeMilestones.Path)
 	m.commitsTileEnabler.Enable(variantName, &githubModels.ListParams{}, routeCommits.Path)
+	m.releasesTileEnabler.Enable(variantName, &githubModels.ListParams{}, routeReleases.Path)
 	m.repositoryTileEnabler.Enable(variantName, &githubModels.RepositoryParams{}, routeRepository.Path)
 }

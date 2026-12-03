@@ -45,6 +45,10 @@ func (h *GithubDelivery) GetCommits(c echo.Context) error {
 	return serveTile(c, &models.ListParams{}, h.githubUsecase.Commits)
 }
 
+func (h *GithubDelivery) GetReleases(c echo.Context) error {
+	return serveTile(c, &models.ListParams{}, h.githubUsecase.Releases)
+}
+
 func (h *GithubDelivery) GetRepository(c echo.Context) error {
 	return serveTile(c, &models.RepositoryParams{}, h.githubUsecase.Repository)
 }

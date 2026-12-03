@@ -242,6 +242,12 @@ func (gu *githubUsecase) Commits(params *models.ListParams) (*coreModels.Tile, e
 		coreModels.TileItem{Label: "feat: add login form", Detail: "api · alice · 2h"}), nil
 }
 
+func (gu *githubUsecase) Releases(params *models.ListParams) (*coreModels.Tile, error) {
+	return fakeListTile(api.GithubReleasesTileType, "Releases",
+		coreModels.TileItem{Label: "api · v2.1.0-rc.1", Detail: "3h", Tag: "pre-release"},
+		coreModels.TileItem{Label: "web · v1.4.2", Detail: "2d"}), nil
+}
+
 func (gu *githubUsecase) Repository(params *models.RepositoryParams) (*coreModels.Tile, error) {
 	tile := coreModels.NewTile(api.GithubRepositoryTileType).WithMetrics(coreModels.NumberUnit)
 	tile.Label = params.Repository

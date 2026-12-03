@@ -26,6 +26,7 @@ export enum TileType {
   GitHubActions = 'GITHUB-ACTIONS',
   GitHubMilestones = 'GITHUB-MILESTONES',
   GitHubCommits = 'GITHUB-COMMITS',
+  GitHubReleases = 'GITHUB-RELEASES',
   GitHubRepository = 'GITHUB-REPOSITORY',
   GitLabPipeline = 'GITLAB-PIPELINE',
   GitLabMergeRequest = 'GITLAB-MERGEREQUEST',

@@ -22,11 +22,20 @@ type (
 		OpenPullRequests int
 		OpenIssues       int
 		Milestones       []Milestone
+		// Latest release, or latest tag without release; nil without both
+		LatestRelease *Release
 		// Latest commits of the default branch, newest first
 		Commits []BranchCommit
 		// Combined status of the checks of the head commit of the default branch (SUCCESS, FAILURE, PENDING, ...),
 		// empty when the commit has no check
 		ChecksState string
+	}
+
+	// Release is a release of a repository, or a tag
+	Release struct {
+		Tag        string
+		Date       time.Time // publication of the release, or date of the tag
+		Prerelease bool
 	}
 
 	// Milestone is an open milestone of a repository

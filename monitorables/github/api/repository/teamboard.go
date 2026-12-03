@@ -47,6 +47,18 @@ const ownerQuery = `query($login: String!) {
             closed: issues(states: CLOSED) { totalCount }
           }
         }
+        releases(first: 3, orderBy: {field: CREATED_AT, direction: DESC}) {
+          nodes { tagName publishedAt isPrerelease isDraft }
+        }
+        tags: refs(refPrefix: "refs/tags/", first: 1, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) {
+          nodes {
+            name
+            target {
+              ... on Commit { committedDate }
+              ... on Tag { tagger { date } }
+            }
+          }
+        }
         defaultBranchRef {
           name
           target {
@@ -106,6 +118,25 @@ type (
 								} `json:"closed"`
 							} `json:"nodes"`
 						} `json:"milestones"`
+						Releases struct {
+							Nodes []struct {
+								TagName      string     `json:"tagName"`
+								PublishedAt  *time.Time `json:"publishedAt"`
+								IsPrerelease bool       `json:"isPrerelease"`
+								IsDraft      bool       `json:"isDraft"`
+							} `json:"nodes"`
+						} `json:"releases"`
+						Tags struct {
+							Nodes []struct {
+								Name   string `json:"name"`
+								Target struct {
+									CommittedDate *time.Time `json:"committedDate"`
+									Tagger        *struct {
+										Date *time.Time `json:"date"`
+									} `json:"tagger"`
+								} `json:"target"`
+							} `json:"nodes"`
+						} `json:"tags"`
 						DefaultBranchRef *struct {
 							Name   string `json:"name"`
 							Target struct {
@@ -199,6 +230,22 @@ func (gr *githubRepository) GetOwner(owner string) (*models.Owner, error) {
 				OpenIssues:   milestone.Open.TotalCount,
 				ClosedIssues: milestone.Closed.TotalCount,
 			})
+		}
+		for _, release := range node.Releases.Nodes {
+			if !release.IsDraft && release.PublishedAt != nil {
+				repository.LatestRelease = &models.Release{Tag: release.TagName, Date: *release.PublishedAt, Prerelease: release.IsPrerelease}
+				break
+			}
+		}
+		if repository.LatestRelease == nil && len(node.Tags.Nodes) > 0 {
+			tag := node.Tags.Nodes[0]
+			release := &models.Release{Tag: tag.Name}
+			if tag.Target.CommittedDate != nil {
+				release.Date = *tag.Target.CommittedDate
+			} else if tag.Target.Tagger != nil && tag.Target.Tagger.Date != nil {
+				release.Date = *tag.Target.Tagger.Date
+			}
+			repository.LatestRelease = release
 		}
 		if branch := node.DefaultBranchRef; branch != nil {
 			repository.DefaultBranch = branch.Name
