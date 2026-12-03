@@ -2,6 +2,7 @@ package repository
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -65,7 +66,7 @@ func TestRepository_GetContributions_Errors(t *testing.T) {
 		{http.StatusOK, `{"data":{"user":null},"errors":[{"type":"NOT_FOUND","message":"Could not resolve to a User with the login of 'nobody'."}]}`, "github graphql error: Could not resolve"},
 		{http.StatusOK, `{"data":{"user":null}}`, `github user "nobody" not found`},
 		{http.StatusOK, `{"data":`, "unexpected end of JSON input"},
-		{http.StatusUnauthorized, `{"message":"Bad credentials"}`, "github graphql returned status 401: {\"message\":\"Bad credentials\"}"},
+		{http.StatusUnauthorized, `{"message":"Bad credentials"}`, "github returned status 401: {\"message\":\"Bad credentials\"}"},
 		{http.StatusBadGateway, strings.Repeat("é", 300), "..."},
 	} {
 		repository := initGraphqlRepository(t, func(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +79,23 @@ func TestRepository_GetContributions_Errors(t *testing.T) {
 			assert.Contains(t, err.Error(), testcase.expected)
 		}
 	}
+}
+
+func TestRepository_GetContributions_RateLimited(t *testing.T) {
+	calls := 0
+	repository := initGraphqlRepository(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_, _ = fmt.Fprint(w, `{"data":{"user":null},"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}`)
+	})
+
+	var rateLimitError *models.RateLimitError
+	_, err := repository.GetContributions("john", time.Now(), time.Now())
+	assert.True(t, errors.As(err, &rateLimitError))
+
+	// Blocked: no request is sent
+	_, err = repository.GetContributions("jane", time.Now(), time.Now())
+	assert.True(t, errors.As(err, &rateLimitError))
+	assert.Equal(t, 1, calls)
 }
 
 func TestGraphqlURL(t *testing.T) {

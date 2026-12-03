@@ -1,12 +1,9 @@
 package repository
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -31,9 +28,12 @@ type (
 		pullRequestService  gogithub.PullRequestService
 		gitService          gogithub.GitService
 
-		// GraphQL client, used for the contributions calendar (not available in the REST API)
+		// Client of the requests that go-github does not cover: GraphQL (contributions calendar, owner snapshot)
+		// and the REST endpoints of the team board tiles
 		httpClient *http.Client
 		graphqlURL string
+		restURL    string
+		limits     *rateLimits
 
 		config *config.Github
 	}
@@ -53,9 +53,7 @@ type (
 				} `json:"contributionsCollection"`
 			} `json:"user"`
 		} `json:"data"`
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
+		Errors []graphqlError `json:"errors"`
 	}
 )
 
@@ -105,6 +103,8 @@ func NewGithubRepository(config *config.Github) api.Repository {
 		gitService:          client.Git,
 		httpClient:          httpClient,
 		graphqlURL:          graphqlURL(config.URL),
+		restURL:             config.URL,
+		limits:              newRateLimits(),
 		config:              config,
 	}
 }
@@ -246,47 +246,14 @@ func (gr *githubRepository) GetCommit(owner, repository, sha string) (*models.Co
 
 // GetContributions loads the contributions calendar of a user between from and to (one year at most).
 func (gr *githubRepository) GetContributions(user string, from, to time.Time) ([]models.Contribution, error) {
-	body, err := json.Marshal(map[string]interface{}{
-		"query": contributionsQuery,
-		"variables": map[string]string{
-			"login": user,
-			"from":  from.Format(time.RFC3339),
-			"to":    to.Format(time.RFC3339),
-		},
-	})
-	if err != nil {
-		return nil, err
+	variables := map[string]interface{}{
+		"login": user,
+		"from":  from.Format(time.RFC3339),
+		"to":    to.Format(time.RFC3339),
 	}
-
-	request, err := http.NewRequest(http.MethodPost, gr.graphqlURL, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	request.Header.Set("Content-Type", "application/json")
-
-	response, err := gr.httpClient.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-
-	data, err := io.ReadAll(io.LimitReader(response.Body, maxGraphqlBodySize))
-	if err != nil {
-		return nil, err
-	}
-
-	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("github graphql returned status %d: %s", response.StatusCode, truncate(strings.TrimSpace(string(data))))
-	}
-
 	result := &contributionsResponse{}
-	if err = json.Unmarshal(data, result); err != nil {
+	if err := gr.graphQL(contributionsQuery, variables, maxGraphqlBodySize, result, &result.Errors); err != nil {
 		return nil, err
-	}
-
-	// GraphQL reports most errors with a 200 status
-	if len(result.Errors) > 0 {
-		return nil, fmt.Errorf("github graphql error: %s", truncate(result.Errors[0].Message))
 	}
 	if result.Data.User == nil {
 		return nil, fmt.Errorf("github user %q not found", user)

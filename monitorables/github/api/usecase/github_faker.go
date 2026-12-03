@@ -172,8 +172,11 @@ func (gu *githubUsecase) PullRequest(params *models.PullRequestParams) (tile *co
 func (gu *githubUsecase) Contributions(params *models.ContributionsParams) (*coreModels.Tile, error) {
 	tile := coreModels.NewTile(api.GithubContributionsTileType).WithMetrics(coreModels.NumberUnit)
 	tile.Label = params.User
+	if params.Organization != "" {
+		tile.Label = params.Organization
+	}
 	tile.Status = coreModels.SuccessStatus
-	tile.Metrics.Values = faker.Contributions(params.User, params.Weeks)
+	tile.Metrics.Values = faker.Contributions(tile.Label, params.Weeks)
 
 	return tile, nil
 }
@@ -200,4 +203,55 @@ func (gu *githubUsecase) computeDuration(projectID string, duration time.Duratio
 	}
 
 	return faker.ComputeDuration(value.(time.Time), duration)
+}
+
+func fakeListTile(tileType coreModels.TileType, label string, items ...coreModels.TileItem) *coreModels.Tile {
+	tile := coreModels.NewTile(tileType).WithMetrics(coreModels.NumberUnit)
+	tile.Label = label
+	tile.Status = coreModels.SuccessStatus
+	tile.Metrics.Values = []string{fmt.Sprint(len(items))}
+	tile.Items = items
+	return tile
+}
+
+func (gu *githubUsecase) PullRequests(params *models.ListParams) (*coreModels.Tile, error) {
+	return fakeListTile(api.GithubPullRequestsTileType, "Pull requests",
+		coreModels.TileItem{Label: "#41 Add login form", Detail: "api · 5d"},
+		coreModels.TileItem{Label: "#39 Faster search", Detail: "web · 3d"}), nil
+}
+
+func (gu *githubUsecase) Issues(params *models.IssuesListParams) (*coreModels.Tile, error) {
+	return fakeListTile(api.GithubIssuesTileType, "Issues",
+		coreModels.TileItem{Label: "#88 Crash on login", Detail: "mobile · 4d", Tag: "bug"},
+		coreModels.TileItem{Label: "#90 Dark mode", Detail: "web · 2d"}), nil
+}
+
+func (gu *githubUsecase) Actions(params *models.ListParams) (*coreModels.Tile, error) {
+	return fakeListTile(api.GithubActionsTileType, "Actions",
+		coreModels.TileItem{Label: "api · build", Detail: "3m / 5m", Status: coreModels.RunningStatus, Progress: pointer.ToInt(60)},
+		coreModels.TileItem{Label: "web · test", Detail: "2h", Status: coreModels.FailedStatus}), nil
+}
+
+func (gu *githubUsecase) Milestones(params *models.ListParams) (*coreModels.Tile, error) {
+	return fakeListTile(api.GithubMilestonesTileType, "Milestones",
+		coreModels.TileItem{Label: "api · v2.0", Detail: "due in 5 days · 60%", Status: coreModels.SuccessStatus}), nil
+}
+
+func (gu *githubUsecase) Commits(params *models.ListParams) (*coreModels.Tile, error) {
+	return fakeListTile(api.GithubCommitsTileType, "Latest commits",
+		coreModels.TileItem{Label: "feat: add login form", Detail: "api · alice · 2h"}), nil
+}
+
+func (gu *githubUsecase) Repository(params *models.RepositoryParams) (*coreModels.Tile, error) {
+	tile := coreModels.NewTile(api.GithubRepositoryTileType).WithMetrics(coreModels.NumberUnit)
+	tile.Label = params.Repository
+	tile.Status = coreModels.SuccessStatus
+	tile.Metrics.Values = []string{"3", "5", "2", "8", "6", "9", "4", "7", "10", "6", "8", "5"}
+	tile.Items = []coreModels.TileItem{{Label: "PR", Detail: "3"}, {Label: "Issues", Detail: "5"}, {Label: "Bugs", Detail: "1", Tag: "bug"}}
+	tile.Message = "v2.0 · due in 5 days · 60%"
+	return tile, nil
+}
+
+func (gu *githubUsecase) RepositoriesGenerator(params interface{}) ([]uiConfigModels.GeneratedTile, error) {
+	panic("unimplemented")
 }

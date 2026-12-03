@@ -30,6 +30,15 @@ type Monitorable struct {
 	pullRequestTileEnabler      registry.TileEnabler
 	contributionsTileEnabler    registry.TileEnabler
 	pullRequestGeneratorEnabler registry.GeneratorEnabler
+
+	// Team board tiles
+	pullRequestsTileEnabler    registry.TileEnabler
+	issuesTileEnabler          registry.TileEnabler
+	actionsTileEnabler         registry.TileEnabler
+	milestonesTileEnabler      registry.TileEnabler
+	commitsTileEnabler         registry.TileEnabler
+	repositoryTileEnabler      registry.TileEnabler
+	repositoryGeneratorEnabler registry.GeneratorEnabler
 }
 
 func NewMonitorable(store *store.Store) *Monitorable {
@@ -46,6 +55,13 @@ func NewMonitorable(store *store.Store) *Monitorable {
 	m.pullRequestTileEnabler = store.Registry.RegisterTile(api.GithubPullRequestTileType, versions.MinimalVersion, m.GetVariantsNames())
 	m.contributionsTileEnabler = store.Registry.RegisterTile(api.GithubContributionsTileType, versions.Version2001, m.GetVariantsNames())
 	m.pullRequestGeneratorEnabler = store.Registry.RegisterGenerator(api.GithubPullRequestTileType, versions.MinimalVersion, m.GetVariantsNames())
+	m.pullRequestsTileEnabler = store.Registry.RegisterTile(api.GithubPullRequestsTileType, versions.Version2001, m.GetVariantsNames())
+	m.issuesTileEnabler = store.Registry.RegisterTile(api.GithubIssuesTileType, versions.Version2001, m.GetVariantsNames())
+	m.actionsTileEnabler = store.Registry.RegisterTile(api.GithubActionsTileType, versions.Version2001, m.GetVariantsNames())
+	m.milestonesTileEnabler = store.Registry.RegisterTile(api.GithubMilestonesTileType, versions.Version2001, m.GetVariantsNames())
+	m.commitsTileEnabler = store.Registry.RegisterTile(api.GithubCommitsTileType, versions.Version2001, m.GetVariantsNames())
+	m.repositoryTileEnabler = store.Registry.RegisterTile(api.GithubRepositoryTileType, versions.Version2001, m.GetVariantsNames())
+	m.repositoryGeneratorEnabler = store.Registry.RegisterGenerator(api.GithubRepositoryTileType, versions.Version2001, m.GetVariantsNames())
 
 	return m
 }
@@ -90,6 +106,12 @@ func (m *Monitorable) Enable(variantName coreModels.VariantName) {
 	routeChecks := routeGroup.GET("/checks", delivery.GetChecks)
 	routePullRequest := routeGroup.GET("/pullrequest", delivery.GetPullRequest)
 	routeContributions := routeGroup.GET("/contributions", delivery.GetContributions)
+	routePullRequests := routeGroup.GET("/pullrequests", delivery.GetPullRequests)
+	routeIssues := routeGroup.GET("/issues", delivery.GetIssues)
+	routeActions := routeGroup.GET("/actions", delivery.GetActions)
+	routeMilestones := routeGroup.GET("/milestones", delivery.GetMilestones)
+	routeCommits := routeGroup.GET("/commits", delivery.GetCommits)
+	routeRepository := routeGroup.GET("/repository", delivery.GetRepository)
 
 	// EnableTile data for config hydration
 	m.countTileEnabler.Enable(variantName, &githubModels.CountParams{}, routeCount.Path)
@@ -97,4 +119,11 @@ func (m *Monitorable) Enable(variantName coreModels.VariantName) {
 	m.pullRequestTileEnabler.Enable(variantName, &githubModels.PullRequestParams{}, routePullRequest.Path)
 	m.contributionsTileEnabler.Enable(variantName, &githubModels.ContributionsParams{}, routeContributions.Path)
 	m.pullRequestGeneratorEnabler.Enable(variantName, &githubModels.PullRequestGeneratorParams{}, usecase.PullRequestsGenerator)
+	m.pullRequestsTileEnabler.Enable(variantName, &githubModels.ListParams{}, routePullRequests.Path)
+	m.issuesTileEnabler.Enable(variantName, &githubModels.IssuesListParams{}, routeIssues.Path)
+	m.actionsTileEnabler.Enable(variantName, &githubModels.ListParams{}, routeActions.Path)
+	m.milestonesTileEnabler.Enable(variantName, &githubModels.ListParams{}, routeMilestones.Path)
+	m.commitsTileEnabler.Enable(variantName, &githubModels.ListParams{}, routeCommits.Path)
+	m.repositoryTileEnabler.Enable(variantName, &githubModels.RepositoryParams{}, routeRepository.Path)
+	m.repositoryGeneratorEnabler.Enable(variantName, &githubModels.RepositoryGeneratorParams{}, usecase.RepositoriesGenerator)
 }

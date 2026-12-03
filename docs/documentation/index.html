@@ -120,6 +120,13 @@
               <li><a href="#tile-github-pullrequest">GITHUB-PULLREQUEST</a></li>
               <li><a href="#tile-generate-github-pullrequest"><span class="tag-generate">GENERATE:</span>GITHUB-PULLREQUEST</a></li>
               <li><a href="#tile-github-contributions">GITHUB-CONTRIBUTIONS</a></li>
+              <li><a href="#tile-github-pullrequests">GITHUB-PULLREQUESTS</a></li>
+              <li><a href="#tile-github-issues">GITHUB-ISSUES</a></li>
+              <li><a href="#tile-github-actions">GITHUB-ACTIONS</a></li>
+              <li><a href="#tile-github-milestones">GITHUB-MILESTONES</a></li>
+              <li><a href="#tile-github-commits">GITHUB-COMMITS</a></li>
+              <li><a href="#tile-github-repository">GITHUB-REPOSITORY</a></li>
+              <li><a href="#tile-generate-github-repository"><span class="tag-generate">GENERATE:</span>GITHUB-REPOSITORY</a></li>
             </ul>
           </li>
           <li>
@@ -1740,7 +1747,8 @@ MO_MONITORABLE_GITEA_SSLVERIFY=true
       <h3 id="github">GitHub</h3>
 
       <p>
-        Show branch or pull request checks status and display search result counters.
+        Show branch or pull request checks status and display search result counters, or a team board of an
+        organization: pull requests, issues, Actions runs, milestones, commits and one summary per repository.
       </p>
 
       <h5 class="m-documentation--configuration-side-title">Core configuration</h5>
@@ -1759,6 +1767,15 @@ MO_MONITORABLE_GITEA_SSLVERIFY=true
           <a href="https://github.com/settings/tokens/new?description=Monitoror&scopes=repo">
             Create a personal access token for Monitoror
           </a>
+          <p class="note">
+            <span class="tag">Tip</span>
+            The team board tiles need the <code>repo</code> and <code>read:org</code> scopes (with a fine-grained
+            token: read access to the repositories, issues, pull requests, Actions and organization members). For an
+            organization using SAML single sign-on, authorize the token for it.
+            They are sized for the rate limits of github.com (5000 requests an hour, 30 searches a minute) and an
+            organization of about 30 active repositories; when a limit is reached the tiles show until when and retry
+            after it.
+          </p>
         </dd>
 
         <dt><code>MO_MONITORABLE_GITHUB_TIMEOUT</code> <code class="type">number</code></dt>
@@ -2050,7 +2067,7 @@ MO_MONITORABLE_GITHUB_COUNTCACHEEXPIRATION=30000
       <h4 id="tile-github-contributions">GITHUB-CONTRIBUTIONS</h4>
 
       <p>
-        Show the contributions calendar of a GitHub user, like the one of the profile page,
+        Show the contributions calendar of a GitHub user or of a whole organization, like the one of the profile page,
         with the total number of contributions of the period. Each column is a week, from Sunday to Saturday.
         Use <code>columnSpan</code> to display more weeks with bigger cells.
       </p>
@@ -2064,9 +2081,16 @@ MO_MONITORABLE_GITHUB_COUNTCACHEEXPIRATION=30000
       <h5 class="m-documentation--configuration-side-title">UI configuration</h5>
 
       <dl>
-        <dt><code>user</code> <code class="type">string</code> <span class="required">required</span></dt>
+        <dt><code>user</code> <code class="type">string</code></dt>
         <dd>
-          GitHub user login (from URL)
+          GitHub user login (from URL). One of <code>user</code> or <code>organization</code> is required.
+        </dd>
+
+        <dt><code>organization</code> <code class="type">string</code></dt>
+        <dd>
+          GitHub organization login (from URL): the contributions of its members (first 100) are summed, including
+          their activity outside the organization. Members not visible to the token are skipped.
+          Refreshed every 15 minutes.
         </dd>
 
         <dt><code>weeks</code> <code class="type">number</code></dt>
@@ -2085,6 +2109,303 @@ MO_MONITORABLE_GITHUB_COUNTCACHEEXPIRATION=30000
   "params": {
     "user": "octocat",
     "weeks": 26
+  }
+}
+        </code></pre>
+      </div>
+
+      <h4 id="tile-github-pullrequests">GITHUB-PULLREQUESTS</h4>
+
+      <p>
+        Show the number of open pull requests of the repositories of a GitHub organization or user, with the list of
+        those waiting for the longest time first: number, title, repository and age. Archived repositories are excluded.
+      </p>
+
+      <p class="note">
+        <span class="tag">Note</span>
+        Uses the GitHub search (30 requests a minute), refreshed every minute; the list holds the 300 oldest pull
+        requests at most. Requires UI configuration <code>"version": "2.1"</code> or higher.
+      </p>
+
+      <h5 class="m-documentation--configuration-side-title">UI configuration</h5>
+
+      <dl>
+        <dt><code>owner</code> <code class="type">string</code> <span class="required">required</span></dt>
+        <dd>
+          GitHub organization or user login (from URL)
+        </dd>
+
+        <dt><code>limit</code> <code class="type">number</code></dt>
+        <dd>
+          Number of pull requests listed, from 1 to 20 <br>
+          <span class="tag">Default:</span> <code>5</code>
+        </dd>
+      </dl>
+
+      <div class="m-documentation--example">
+        <pre class="example"><code class="language-json">
+{
+  "type": "GITHUB-PULLREQUESTS",
+  "params": {
+    "owner": "monitoror",
+    "limit": 6
+  }
+}
+        </code></pre>
+      </div>
+
+      <h4 id="tile-github-issues">GITHUB-ISSUES</h4>
+
+      <p>
+        Show the number of open issues of the repositories of a GitHub organization or user, with the list of the bugs
+        first, then the other issues, oldest first. Bugs are the issues with the bug label; the tile turns to warning
+        when there is at least one. Archived repositories are excluded.
+      </p>
+
+      <p class="note">
+        <span class="tag">Note</span>
+        Uses the GitHub search, refreshed every minute; bugs are looked for among the 300 oldest open issues.
+        Requires UI configuration <code>"version": "2.1"</code> or higher.
+      </p>
+
+      <h5 class="m-documentation--configuration-side-title">UI configuration</h5>
+
+      <dl>
+        <dt><code>owner</code> <code class="type">string</code> <span class="required">required</span></dt>
+        <dd>
+          GitHub organization or user login (from URL)
+        </dd>
+
+        <dt><code>limit</code> <code class="type">number</code></dt>
+        <dd>
+          Number of issues listed, from 1 to 20 <br>
+          <span class="tag">Default:</span> <code>5</code>
+        </dd>
+
+        <dt><code>bugLabel</code> <code class="type">string</code></dt>
+        <dd>
+          Name of the label of bugs (case insensitive) <br>
+          <span class="tag">Default:</span> <code>bug</code>
+        </dd>
+      </dl>
+
+      <div class="m-documentation--example">
+        <pre class="example"><code class="language-json">
+{
+  "type": "GITHUB-ISSUES",
+  "params": {
+    "owner": "monitoror",
+    "bugLabel": "type: bug"
+  }
+}
+        </code></pre>
+      </div>
+
+      <h4 id="tile-github-actions">GITHUB-ACTIONS</h4>
+
+      <p>
+        Show the latest GitHub Actions run of each workflow of the repositories of a GitHub organization or user, with
+        the number of running workflows. Running runs come first, with a progress bar estimated from previous successful
+        runs, then queued and failed runs, then the others. The tile turns to failure when a latest run failed.
+      </p>
+
+      <p class="note">
+        <span class="tag">Note</span>
+        GitHub has no organization-wide list of runs: the runs of the 30 most recently pushed repositories are read,
+        each refreshed every minute. Requires UI configuration <code>"version": "2.1"</code> or higher.
+      </p>
+
+      <h5 class="m-documentation--configuration-side-title">UI configuration</h5>
+
+      <dl>
+        <dt><code>owner</code> <code class="type">string</code> <span class="required">required</span></dt>
+        <dd>
+          GitHub organization or user login (from URL)
+        </dd>
+
+        <dt><code>limit</code> <code class="type">number</code></dt>
+        <dd>
+          Number of runs listed, from 1 to 20 <br>
+          <span class="tag">Default:</span> <code>5</code>
+        </dd>
+      </dl>
+
+      <div class="m-documentation--example">
+        <pre class="example"><code class="language-json">
+{
+  "type": "GITHUB-ACTIONS",
+  "params": {
+    "owner": "monitoror"
+  }
+}
+        </code></pre>
+      </div>
+
+      <h4 id="tile-github-milestones">GITHUB-MILESTONES</h4>
+
+      <p>
+        Show the open milestones of the repositories of a GitHub organization or user, due first, with their due date
+        and progress (closed issues). A milestone with open issues turns to warning 3 days before its due date and to
+        failure when overdue; the tile takes the worst status.
+      </p>
+
+      <p class="note">
+        <span class="tag">Note</span>
+        Reads the 10 first open milestones of the 100 most recently pushed repositories, refreshed every minute.
+        Requires UI configuration <code>"version": "2.1"</code> or higher.
+      </p>
+
+      <h5 class="m-documentation--configuration-side-title">UI configuration</h5>
+
+      <dl>
+        <dt><code>owner</code> <code class="type">string</code> <span class="required">required</span></dt>
+        <dd>
+          GitHub organization or user login (from URL)
+        </dd>
+
+        <dt><code>limit</code> <code class="type">number</code></dt>
+        <dd>
+          Number of milestones listed, from 1 to 20 <br>
+          <span class="tag">Default:</span> <code>5</code>
+        </dd>
+      </dl>
+
+      <div class="m-documentation--example">
+        <pre class="example"><code class="language-json">
+{
+  "type": "GITHUB-MILESTONES",
+  "params": {
+    "owner": "monitoror"
+  }
+}
+        </code></pre>
+      </div>
+
+      <h4 id="tile-github-commits">GITHUB-COMMITS</h4>
+
+      <p>
+        Show the latest commits of the default branches of the repositories of a GitHub organization or user:
+        message, repository, author and age.
+      </p>
+
+      <p class="note">
+        <span class="tag">Note</span>
+        Reads the 5 latest commits of the default branch of the 100 most recently pushed repositories, refreshed every
+        minute. Commits of other branches are not shown. Requires UI configuration <code>"version": "2.1"</code> or
+        higher.
+      </p>
+
+      <h5 class="m-documentation--configuration-side-title">UI configuration</h5>
+
+      <dl>
+        <dt><code>owner</code> <code class="type">string</code> <span class="required">required</span></dt>
+        <dd>
+          GitHub organization or user login (from URL)
+        </dd>
+
+        <dt><code>limit</code> <code class="type">number</code></dt>
+        <dd>
+          Number of commits listed, from 1 to 20 <br>
+          <span class="tag">Default:</span> <code>5</code>
+        </dd>
+      </dl>
+
+      <div class="m-documentation--example">
+        <pre class="example"><code class="language-json">
+{
+  "type": "GITHUB-COMMITS",
+  "columnSpan": 2,
+  "params": {
+    "owner": "monitoror",
+    "limit": 10
+  }
+}
+        </code></pre>
+      </div>
+
+      <h4 id="tile-github-repository">GITHUB-REPOSITORY</h4>
+
+      <p>
+        Sum up a repository in one tile: build status of the default branch (the latest GitHub Actions run of each
+        workflow on its last commit, with a progress bar while running), commit activity of the last 12 weeks, number of
+        open pull requests, issues and bugs, and next milestone. Without Actions runs, the combined checks of the last
+        commit are used; a repository without CI is shown as success.
+      </p>
+
+      <p class="note">
+        <span class="tag">Note</span>
+        The repository must be one of the 100 most recently pushed of its owner. Build and counts are refreshed every
+        minute, commit activity every 15 minutes (GitHub computes it in the background: it may be missing at first).
+        Requires UI configuration <code>"version": "2.1"</code> or higher.
+      </p>
+
+      <h5 class="m-documentation--configuration-side-title">UI configuration</h5>
+
+      <dl>
+        <dt><code>owner</code> <code class="type">string</code> <span class="required">required</span></dt>
+        <dd>
+          GitHub organization or user login (from URL)
+        </dd>
+
+        <dt><code>repository</code> <code class="type">string</code> <span class="required">required</span></dt>
+        <dd>
+          GitHub repository name (from URL)
+        </dd>
+
+        <dt><code>bugLabel</code> <code class="type">string</code></dt>
+        <dd>
+          Name of the label of bugs (case insensitive) <br>
+          <span class="tag">Default:</span> <code>bug</code>
+        </dd>
+      </dl>
+
+      <div class="m-documentation--example">
+        <pre class="example"><code class="language-json">
+{
+  "type": "GITHUB-REPOSITORY",
+  "params": {
+    "owner": "monitoror",
+    "repository": "monitoror"
+  }
+}
+        </code></pre>
+      </div>
+
+      <h4 id="tile-generate-github-repository">GENERATE:<wbr>GITHUB-REPOSITORY</h4>
+
+      <p>
+        Sum up each repository of a GitHub organization or user.
+      </p>
+
+      <p class="note">
+        <span class="tag">Note</span>
+        This tile is a generator tile that will be replaced by N classic
+        <code><a href="#tile-github-repository">GITHUB-REPOSITORY</a></code> tiles, labelled with the repository name. <br>
+        N being the number of repositories among the 100 most recently pushed, archived and empty repositories excluded.
+        Requires UI configuration <code>"version": "2.1"</code> or higher.
+      </p>
+
+      <h5 class="m-documentation--configuration-side-title">UI configuration</h5>
+
+      <dl>
+        <dt><code>owner</code> <code class="type">string</code> <span class="required">required</span></dt>
+        <dd>
+          GitHub organization or user login (from URL)
+        </dd>
+
+        <dt><code>bugLabel</code> <code class="type">string</code></dt>
+        <dd>
+          Name of the label of bugs (case insensitive) <br>
+          <span class="tag">Default:</span> <code>bug</code>
+        </dd>
+      </dl>
+
+      <div class="m-documentation--example">
+        <pre class="example"><code class="language-json">
+{
+  "type": "GENERATE:GITHUB-REPOSITORY",
+  "params": {
+    "owner": "monitoror"
   }
 }
         </code></pre>

@@ -44,6 +44,12 @@ export default defineComponent({
         case TileType.GitHubPullRequest:
         case TileType.GitHubCount:
         case TileType.GitHubContributions:
+        case TileType.GitHubPullRequests:
+        case TileType.GitHubIssues:
+        case TileType.GitHubActions:
+        case TileType.GitHubMilestones:
+        case TileType.GitHubCommits:
+        case TileType.GitHubRepository:
           return TileIconId.GitHub
 
         case TileType.GitLabIssues:

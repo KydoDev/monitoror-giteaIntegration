@@ -3,6 +3,7 @@
 package usecase
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/monitoror/monitoror/pkg/contributions"
 	"github.com/monitoror/monitoror/pkg/git"
 	"github.com/monitoror/monitoror/pkg/hash"
+	"github.com/monitoror/monitoror/pkg/teamboard"
 
 	"github.com/AlekSi/pointer"
 )
@@ -25,6 +27,9 @@ type (
 
 		// builds cache. used for save small history of build for stats
 		buildsCache *cache.BuildCache
+
+		// slow-changing data of the team board tiles (owner snapshot, searches, runs, statistics)
+		aggregates *teamboard.TTLCache
 
 		// now returns the current time, its location defines the days of the contributions calendar
 		now func() time.Time
@@ -49,6 +54,7 @@ func NewGithubUsecase(repository api.Repository) api.Usecase {
 	return &githubUsecase{
 		repository:  repository,
 		buildsCache: cache.NewBuildCache(buildCacheSize),
+		aggregates:  teamboard.NewTTLCache(),
 		now:         time.Now,
 	}
 }
@@ -144,9 +150,21 @@ func (gu *githubUsecase) Contributions(params *models.ContributionsParams) (*cor
 	now := gu.now()
 	days := contributions.Days(now, params.Weeks)
 
-	items, err := gu.repository.GetContributions(params.User, days[0], now)
+	var items []models.Contribution
+	var err error
+	if params.Organization != "" {
+		tile.Label = params.Organization
+		items, err = gu.organizationContributions(params.Organization, days[0], now)
+	} else {
+		items, err = gu.repository.GetContributions(params.User, days[0], now)
+	}
 	if err != nil {
-		return nil, &coreModels.MonitororError{Err: err, Tile: tile, Message: "unable to load contributions"}
+		message := errorMessage(err, "unable to load contributions")
+		var withMessage *messageError
+		if errors.As(err, &withMessage) {
+			message = withMessage.message
+		}
+		return nil, &coreModels.MonitororError{Err: err, Tile: tile, Message: message}
 	}
 
 	// GitHub returns one row per calendar day

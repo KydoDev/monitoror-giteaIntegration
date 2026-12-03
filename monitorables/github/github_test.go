@@ -44,6 +44,6 @@ func TestNewMonitorable(t *testing.T) {
 	}
 
 	// Test calls
-	mockMonitorableHelper.RouterAssertNumberOfCalls(t, 1, 4)
-	mockMonitorableHelper.TileSettingsManagerAssertNumberOfCalls(t, 4, 1, 4, 1)
+	mockMonitorableHelper.RouterAssertNumberOfCalls(t, 1, 10)
+	mockMonitorableHelper.TileSettingsManagerAssertNumberOfCalls(t, 10, 2, 10, 2)
 }
