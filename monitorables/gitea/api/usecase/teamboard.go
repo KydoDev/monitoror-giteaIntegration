@@ -14,6 +14,7 @@ import (
 	coreModels "github.com/monitoror/monitoror/models"
 	"github.com/monitoror/monitoror/monitorables/gitea/api"
 	"github.com/monitoror/monitoror/monitorables/gitea/api/models"
+	"github.com/monitoror/monitoror/pkg/teamboard"
 
 	"github.com/AlekSi/pointer"
 )
@@ -58,7 +59,7 @@ func (gu *giteaUsecase) PullRequests(params *models.ListParams) (*coreModels.Til
 	for _, pullRequest := range firstIssues(pullRequests, params.Limit) {
 		tile.Items = append(tile.Items, coreModels.TileItem{
 			Label:  fmt.Sprintf("#%d %s", pullRequest.Number, pullRequest.Title),
-			Detail: fmt.Sprintf("%s · %s", pullRequest.Repository, humanizeAge(now, pullRequest.CreatedAt)),
+			Detail: fmt.Sprintf("%s · %s", pullRequest.Repository, teamboard.HumanizeAge(now, pullRequest.CreatedAt)),
 		})
 	}
 
@@ -76,10 +77,10 @@ func (gu *giteaUsecase) Issues(params *models.IssuesListParams) (*coreModels.Til
 	}
 	sortOldestFirst(issues)
 
-	bugLabel := defaultOr(params.BugLabel, defaultBugLabel)
+	bugLabel := teamboard.DefaultOr(params.BugLabel, defaultBugLabel)
 	var bugs, others []models.Issue
 	for _, issue := range issues {
-		if hasLabel(issue.Labels, bugLabel) {
+		if teamboard.HasLabel(issue.Labels, bugLabel) {
 			bugs = append(bugs, issue)
 		} else {
 			others = append(others, issue)
@@ -91,14 +92,14 @@ func (gu *giteaUsecase) Issues(params *models.IssuesListParams) (*coreModels.Til
 	if len(bugs) > 0 {
 		tile.Status = coreModels.WarningStatus
 	}
-	tile.Message = pluralize(len(bugs), "bug")
+	tile.Message = teamboard.Pluralize(len(bugs), "bug")
 	tile.Metrics.Values = []string{strconv.Itoa(len(issues))}
 	for _, issue := range firstIssues(append(bugs, others...), params.Limit) {
 		item := coreModels.TileItem{
 			Label:  fmt.Sprintf("#%d %s", issue.Number, issue.Title),
-			Detail: fmt.Sprintf("%s · %s", issue.Repository, humanizeAge(now, issue.CreatedAt)),
+			Detail: fmt.Sprintf("%s · %s", issue.Repository, teamboard.HumanizeAge(now, issue.CreatedAt)),
 		}
-		if hasLabel(issue.Labels, bugLabel) {
+		if teamboard.HasLabel(issue.Labels, bugLabel) {
 			item.Tag = "bug"
 		}
 		tile.Items = append(tile.Items, item)
@@ -161,7 +162,7 @@ func (gu *giteaUsecase) Actions(params *models.ListParams) (*coreModels.Tile, er
 		}
 
 		item := coreModels.TileItem{
-			Label:  fmt.Sprintf("%s · %s", run.Repository, defaultOr(run.Title, run.Workflow)),
+			Label:  fmt.Sprintf("%s · %s", run.Repository, teamboard.DefaultOr(run.Title, run.Workflow)),
 			Status: status,
 		}
 		switch status {
@@ -174,15 +175,15 @@ func (gu *giteaUsecase) Actions(params *models.ListParams) (*coreModels.Tile, er
 			if elapsed < 0 {
 				elapsed = 0
 			}
-			item.Detail = humanizeDuration(elapsed)
+			item.Detail = teamboard.HumanizeDuration(elapsed)
 			if estimate := estimateDurationFromRuns(sameWorkflow(runs, run), []models.Run{run}); estimate != nil && *estimate > 0 {
 				item.Progress = pointer.ToInt(int(elapsed * 100 / *estimate))
-				item.Detail = fmt.Sprintf("%s / %s", humanizeDuration(elapsed), humanizeDuration(*estimate))
+				item.Detail = fmt.Sprintf("%s / %s", teamboard.HumanizeDuration(elapsed), teamboard.HumanizeDuration(*estimate))
 			}
 		case coreModels.QueuedStatus:
 			item.Detail = "queued"
 		default:
-			item.Detail = humanizeAge(now, defaultTime(run.CompletedAt, run.CreatedAt))
+			item.Detail = teamboard.HumanizeAge(now, defaultTime(run.CompletedAt, run.CreatedAt))
 		}
 		tile.Items = append(tile.Items, item)
 	}
@@ -256,7 +257,7 @@ func (gu *giteaUsecase) Commits(params *models.ListParams) (*coreModels.Tile, er
 	for _, commit := range commits {
 		tile.Items = append(tile.Items, coreModels.TileItem{
 			Label:  commit.Message,
-			Detail: fmt.Sprintf("%s · %s · %s", commit.Repository, commit.Author, humanizeAge(now, commit.PushedAt)),
+			Detail: fmt.Sprintf("%s · %s · %s", commit.Repository, commit.Author, teamboard.HumanizeAge(now, commit.PushedAt)),
 		})
 	}
 
@@ -299,10 +300,10 @@ func (gu *giteaUsecase) Repository(params *models.RepositoryParams) (*coreModels
 		tile.Items = append(tile.Items, coreModels.TileItem{Label: "PR", Detail: strconv.Itoa(*summary.pullRequests)})
 	}
 	if summary.issueLabels != nil {
-		bugLabel := defaultOr(params.BugLabel, defaultBugLabel)
+		bugLabel := teamboard.DefaultOr(params.BugLabel, defaultBugLabel)
 		bugs := 0
 		for _, labels := range summary.issueLabels {
-			if hasLabel(labels, bugLabel) {
+			if teamboard.HasLabel(labels, bugLabel) {
 				bugs++
 			}
 		}
@@ -358,13 +359,17 @@ type repositorySummary struct {
 // A part that fails to load is left out, the others are still shown.
 // The bug label is applied by the caller, so that it does not multiply the cached summaries.
 func (gu *giteaUsecase) repositorySummary(owner, repository, ref string, now time.Time) repositorySummary {
-	key := cacheKey("summary", owner, repository, ref)
-	value, _ := gu.aggregates.get(key, aggregatesTTL, now, func() (interface{}, error) {
+	key := teamboard.CacheKey("summary", owner, repository, ref)
+	value, _ := gu.aggregates.Get(key, aggregatesTTL, now, func() (interface{}, error) {
 		var summary repositorySummary
 
 		since := now.AddDate(0, 0, -7*activityWeeks)
 		if commits, err := gu.repository.GetCommits(owner, repository, ref, since); err == nil {
-			summary.weeklyCommits = weeklyCounts(now, commits)
+			dates := make([]time.Time, 0, len(commits))
+			for _, commit := range commits {
+				dates = append(dates, commit.Date)
+			}
+			summary.weeklyCommits = teamboard.WeeklyCounts(now, dates, activityWeeks)
 		}
 
 		if count, err := gu.repository.GetCount(&models.CountParams{Owner: owner, Repository: repository, Type: "pulls", State: "open"}); err == nil {
@@ -389,7 +394,7 @@ func (gu *giteaUsecase) repositorySummary(owner, repository, ref string, now tim
 }
 
 func (gu *giteaUsecase) ownerRepositories(owner string) ([]models.Repository, error) {
-	value, err := gu.aggregates.get(cacheKey("repositories", owner), repositoriesTTL, gu.now(), func() (interface{}, error) {
+	value, err := gu.aggregates.Get(teamboard.CacheKey("repositories", owner), repositoriesTTL, gu.now(), func() (interface{}, error) {
 		return gu.repository.GetRepositories(owner)
 	})
 	if err != nil {
@@ -399,7 +404,7 @@ func (gu *giteaUsecase) ownerRepositories(owner string) ([]models.Repository, er
 }
 
 func (gu *giteaUsecase) repositoryMilestones(owner, repository string) ([]models.Milestone, error) {
-	value, err := gu.aggregates.get(cacheKey("milestones", owner, repository), aggregatesTTL, gu.now(), func() (interface{}, error) {
+	value, err := gu.aggregates.Get(teamboard.CacheKey("milestones", owner, repository), aggregatesTTL, gu.now(), func() (interface{}, error) {
 		return gu.repository.GetMilestones(owner, repository)
 	})
 	if err != nil {
@@ -422,7 +427,7 @@ func (gu *giteaUsecase) defaultBranch(owner, repository string) string {
 // ownerRuns reads the runs of an organization in one call, or of each repository for a user (or a Gitea without
 // the organization endpoint), cached briefly. Only a 404 switches to the per-repository reads, which is remembered.
 func (gu *giteaUsecase) ownerRuns(owner string) ([]models.Run, error) {
-	value, err := gu.aggregates.get(cacheKey("runs", owner), runsTTL, gu.now(), func() (interface{}, error) {
+	value, err := gu.aggregates.Get(teamboard.CacheKey("runs", owner), runsTTL, gu.now(), func() (interface{}, error) {
 		if !gu.readsRunsPerRepository(owner) {
 			runs, err := gu.repository.GetOwnerRuns(owner)
 			if err == nil {
@@ -431,7 +436,7 @@ func (gu *giteaUsecase) ownerRuns(owner string) ([]models.Run, error) {
 			if !models.IsNotFound(err) {
 				return nil, err
 			}
-			_, _ = gu.aggregates.get(cacheKey("perRepositoryRuns", owner), ownerKindTTL, gu.now(), func() (interface{}, error) {
+			_, _ = gu.aggregates.Get(teamboard.CacheKey("perRepositoryRuns", owner), ownerKindTTL, gu.now(), func() (interface{}, error) {
 				return true, nil
 			})
 		}
@@ -445,7 +450,7 @@ func (gu *giteaUsecase) ownerRuns(owner string) ([]models.Run, error) {
 
 // readsRunsPerRepository tells whether the owner-wide runs endpoint answered 404 for owner lately
 func (gu *giteaUsecase) readsRunsPerRepository(owner string) bool {
-	value, _ := gu.aggregates.get(cacheKey("perRepositoryRuns", owner), ownerKindTTL, gu.now(), func() (interface{}, error) {
+	value, _ := gu.aggregates.Get(teamboard.CacheKey("perRepositoryRuns", owner), ownerKindTTL, gu.now(), func() (interface{}, error) {
 		return nil, errNotCached
 	})
 	return value != nil
@@ -485,18 +490,13 @@ func (gu *giteaUsecase) repositoriesRuns(owner string) ([]models.Run, error) {
 
 // searchIssues returns a copy (callers sort it) of the open issues or pull requests of an owner, cached briefly
 func (gu *giteaUsecase) searchIssues(owner, kind string) ([]models.Issue, error) {
-	value, err := gu.aggregates.get(cacheKey("search", owner, kind), searchTTL, gu.now(), func() (interface{}, error) {
+	value, err := gu.aggregates.Get(teamboard.CacheKey("search", owner, kind), searchTTL, gu.now(), func() (interface{}, error) {
 		return gu.repository.SearchIssues(owner, kind)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return append([]models.Issue(nil), value.([]models.Issue)...), nil
-}
-
-// cacheKey joins parts with a separator that cannot appear in Gitea names or params
-func cacheKey(parts ...string) string {
-	return strings.Join(parts, "\x00")
 }
 
 func sameWorkflow(runs []models.Run, run models.Run) []models.Run {
@@ -509,32 +509,11 @@ func sameWorkflow(runs []models.Run, run models.Run) []models.Run {
 	return results
 }
 
-// weeklyCounts counts the commits of each of the last activityWeeks weeks (7 days periods ending now), oldest first
-func weeklyCounts(now time.Time, commits []models.RepositoryCommit) []string {
-	counts := make([]int, activityWeeks)
-	for _, commit := range commits {
-		age := now.Sub(commit.Date)
-		if age < 0 {
-			age = 0
-		}
-		week := int(age / (7 * 24 * time.Hour))
-		if week < activityWeeks {
-			counts[activityWeeks-1-week]++
-		}
-	}
-
-	values := make([]string, activityWeeks)
-	for i, count := range counts {
-		values[i] = strconv.Itoa(count)
-	}
-	return values
-}
-
 func milestoneStatus(now time.Time, milestone models.Milestone) coreModels.TileStatus {
 	if milestone.DueOn == nil || milestone.OpenIssues == 0 {
 		return coreModels.SuccessStatus
 	}
-	days := daysUntil(now, *milestone.DueOn)
+	days := teamboard.DaysUntil(now, *milestone.DueOn)
 	switch {
 	case days < 0:
 		return coreModels.FailedStatus
@@ -547,7 +526,7 @@ func milestoneStatus(now time.Time, milestone models.Milestone) coreModels.TileS
 func milestoneDetail(now time.Time, milestone models.Milestone) string {
 	var parts []string
 	if milestone.DueOn != nil {
-		parts = append(parts, humanizeDue(daysUntil(now, *milestone.DueOn)))
+		parts = append(parts, teamboard.HumanizeDue(teamboard.DaysUntil(now, *milestone.DueOn)))
 	}
 	if total := milestone.OpenIssues + milestone.ClosedIssues; total > 0 {
 		parts = append(parts, fmt.Sprintf("%d%%", milestone.ClosedIssues*100/total))
@@ -581,59 +560,11 @@ func limitOr(limit int) int {
 	return limit
 }
 
-func defaultOr(value, fallback string) string {
-	if value == "" {
-		return fallback
-	}
-	return value
-}
-
 func defaultTime(value, fallback time.Time) time.Time {
 	if value.IsZero() {
 		return fallback
 	}
 	return value
-}
-
-func hasLabel(labels []string, name string) bool {
-	for _, label := range labels {
-		if strings.EqualFold(label, name) {
-			return true
-		}
-	}
-	return false
-}
-
-func pluralize(count int, word string) string {
-	if count == 1 {
-		return fmt.Sprintf("1 %s", word)
-	}
-	return fmt.Sprintf("%d %ss", count, word)
-}
-
-// humanizeAge returns a short age: "now", "12m", "3h", "5d"
-func humanizeAge(now, t time.Time) string {
-	age := now.Sub(t)
-	switch {
-	case age < time.Minute:
-		return "now"
-	case age < time.Hour:
-		return fmt.Sprintf("%dm", int(age.Minutes()))
-	case age < 24*time.Hour:
-		return fmt.Sprintf("%dh", int(age.Hours()))
-	}
-	return fmt.Sprintf("%dd", int(age.Hours()/24))
-}
-
-// humanizeDuration returns a short duration: "45s", "3m", "1h05"
-func humanizeDuration(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	}
-	return fmt.Sprintf("%dh%02d", int(d.Hours()), int(d.Minutes())%60)
 }
 
 // messageError carries the message of the error tile and the cause
@@ -649,7 +580,7 @@ func (e *messageError) Unwrap() error { return e.err }
 // cached for a while: days are the granularity, and a heatmap is a heavy request for Gitea.
 // Members whose heatmap cannot be read (hidden activity, disabled heatmap) are skipped; it fails only when all fail.
 func (gu *giteaUsecase) organizationContributions(organization string) ([]models.Contribution, error) {
-	value, err := gu.aggregates.get(cacheKey("contributions", organization), contributionsTTL, gu.now(), func() (interface{}, error) {
+	value, err := gu.aggregates.Get(teamboard.CacheKey("contributions", organization), contributionsTTL, gu.now(), func() (interface{}, error) {
 		members, err := gu.repository.GetOrganizationMembers(organization)
 		if err != nil {
 			return nil, &messageError{message: "unable to load organization members", err: err}

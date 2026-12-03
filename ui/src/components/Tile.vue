@@ -117,6 +117,12 @@ const LIST_TILE_TYPES: TileType[] = [
   TileType.GiteaActions,
   TileType.GiteaMilestones,
   TileType.GiteaCommits,
+  TileType.GitHubPullRequests,
+  TileType.GitHubIssues,
+  TileType.GitHubActions,
+  TileType.GitHubMilestones,
+  TileType.GitHubCommits,
+  TileType.GitHubReleases,
 ]
 
 export default defineComponent({
@@ -287,11 +293,11 @@ export default defineComponent({
 
     // Runs are shown like the sub-tiles of a GROUP tile (pills with a progress bar)
     const isPills = computed((): boolean => {
-      return type.value === TileType.GiteaActions
+      return type.value === TileType.GiteaActions || type.value === TileType.GitHubActions
     })
 
     const isRepository = computed((): boolean => {
-      return type.value === TileType.GiteaRepository
+      return type.value === TileType.GiteaRepository || type.value === TileType.GitHubRepository
     })
 
     const items = computed((): TileItem[] => {

@@ -74,6 +74,36 @@ func (_m *Repository) GetCommit(owner string, repository string, sha string) (*m
 	return r0, r1
 }
 
+// GetCommitActivity provides a mock function with given fields: owner, repository
+func (_m *Repository) GetCommitActivity(owner string, repository string) ([]models.CommitWeek, error) {
+	ret := _m.Called(owner, repository)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetCommitActivity")
+	}
+
+	var r0 []models.CommitWeek
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, string) ([]models.CommitWeek, error)); ok {
+		return rf(owner, repository)
+	}
+	if rf, ok := ret.Get(0).(func(string, string) []models.CommitWeek); ok {
+		r0 = rf(owner, repository)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.CommitWeek)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, string) error); ok {
+		r1 = rf(owner, repository)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
 // GetContributions provides a mock function with given fields: user, from, to
 func (_m *Repository) GetContributions(user string, from time.Time, to time.Time) ([]models.Contribution, error) {
 	ret := _m.Called(user, from, to)
@@ -125,6 +155,36 @@ func (_m *Repository) GetCount(query string) (int, error) {
 
 	if rf, ok := ret.Get(1).(func(string) error); ok {
 		r1 = rf(query)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// GetOwner provides a mock function with given fields: owner
+func (_m *Repository) GetOwner(owner string) (*models.Owner, error) {
+	ret := _m.Called(owner)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOwner")
+	}
+
+	var r0 *models.Owner
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string) (*models.Owner, error)); ok {
+		return rf(owner)
+	}
+	if rf, ok := ret.Get(0).(func(string) *models.Owner); ok {
+		r0 = rf(owner)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.Owner)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string) error); ok {
+		r1 = rf(owner)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -190,6 +250,73 @@ func (_m *Repository) GetPullRequests(owner string, repository string) ([]models
 	}
 
 	return r0, r1
+}
+
+// GetWorkflowRuns provides a mock function with given fields: owner, repository
+func (_m *Repository) GetWorkflowRuns(owner string, repository string) ([]models.WorkflowRun, error) {
+	ret := _m.Called(owner, repository)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetWorkflowRuns")
+	}
+
+	var r0 []models.WorkflowRun
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, string) ([]models.WorkflowRun, error)); ok {
+		return rf(owner, repository)
+	}
+	if rf, ok := ret.Get(0).(func(string, string) []models.WorkflowRun); ok {
+		r0 = rf(owner, repository)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.WorkflowRun)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, string) error); ok {
+		r1 = rf(owner, repository)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// SearchIssues provides a mock function with given fields: query, maxPages
+func (_m *Repository) SearchIssues(query string, maxPages int) ([]models.Issue, int, error) {
+	ret := _m.Called(query, maxPages)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SearchIssues")
+	}
+
+	var r0 []models.Issue
+	var r1 int
+	var r2 error
+	if rf, ok := ret.Get(0).(func(string, int) ([]models.Issue, int, error)); ok {
+		return rf(query, maxPages)
+	}
+	if rf, ok := ret.Get(0).(func(string, int) []models.Issue); ok {
+		r0 = rf(query, maxPages)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.Issue)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, int) int); ok {
+		r1 = rf(query, maxPages)
+	} else {
+		r1 = ret.Get(1).(int)
+	}
+
+	if rf, ok := ret.Get(2).(func(string, int) error); ok {
+		r2 = rf(query, maxPages)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
 }
 
 // NewRepository creates a new instance of Repository. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.

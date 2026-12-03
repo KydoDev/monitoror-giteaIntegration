@@ -4,7 +4,6 @@ package usecase
 
 import (
 	"fmt"
-	"math"
 	"sort"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	coreModels "github.com/monitoror/monitoror/models"
 	"github.com/monitoror/monitoror/monitorables/gitea/api"
 	"github.com/monitoror/monitoror/monitorables/gitea/api/models"
+	"github.com/monitoror/monitoror/pkg/teamboard"
 )
 
 // milestoneWarningDays: a milestone due within this many days with open issues is shown as a warning
@@ -39,8 +39,8 @@ func (gu *giteaUsecase) Milestone(params *models.MilestoneParams) (*coreModels.T
 	tile.Message = milestone.Title
 
 	if milestone.DueOn != nil {
-		days := daysUntil(now, *milestone.DueOn)
-		tile.Message = fmt.Sprintf("%s · %s", milestone.Title, humanizeDue(days))
+		days := teamboard.DaysUntil(now, *milestone.DueOn)
+		tile.Message = fmt.Sprintf("%s · %s", milestone.Title, teamboard.HumanizeDue(days))
 
 		if milestone.OpenIssues > 0 {
 			if days < 0 {
@@ -116,29 +116,4 @@ func milestoneBefore(a, b models.Milestone) bool {
 		return false
 	}
 	return a.ID < b.ID
-}
-
-// daysUntil counts calendar days from now to due, in the location of now (TZ)
-func daysUntil(now, due time.Time) int {
-	due = due.In(now.Location())
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	dueDay := time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, now.Location())
-
-	// Round: a day can last 23 or 25 hours on DST changes
-	return int(math.Round(dueDay.Sub(today).Hours() / 24))
-}
-
-func humanizeDue(days int) string {
-	switch {
-	case days == 0:
-		return "due today"
-	case days == 1:
-		return "due tomorrow"
-	case days > 1:
-		return fmt.Sprintf("due in %d days", days)
-	case days == -1:
-		return "1 day overdue"
-	default:
-		return fmt.Sprintf("%d days overdue", -days)
-	}
 }
