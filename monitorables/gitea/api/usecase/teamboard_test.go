@@ -284,6 +284,22 @@ func TestRepository_PartialSummary(t *testing.T) {
 	}
 }
 
+// A milestone without due date nor issue has no detail: its title alone
+func TestRepository_MilestoneWithoutDetail(t *testing.T) {
+	mockRepository := new(mocks.Repository)
+	mockRepository.On("GetChecks", "acme", "shop", "main").Return(&models.Checks{}, nil)
+	mockRepository.On("GetRuns", "acme", "shop", "main").Return(nil, errors.New("no actions"))
+	mockRepository.On("GetCommits", "acme", "shop", "main", AnythingOfType("time.Time")).Return(nil, errors.New("boom"))
+	mockRepository.On("GetCount", AnythingOfType("*models.CountParams")).Return(0, errors.New("boom"))
+	mockRepository.On("GetRepositoryIssues", "acme", "shop").Return(nil, errors.New("boom"))
+	mockRepository.On("GetMilestones", "acme", "shop").Return([]models.Milestone{{ID: 1, Title: "v3"}}, nil)
+
+	tile, err := newBoardUsecase(mockRepository).Repository(&models.RepositoryParams{Owner: "acme", Repository: "shop", Ref: "main"})
+	if assert.NoError(t, err) {
+		assert.Equal(t, "v3", tile.Message)
+	}
+}
+
 func TestRepository_ChecksError(t *testing.T) {
 	mockRepository := new(mocks.Repository)
 	mockRepository.On("GetRepositories", "acme").Return(nil, errors.New("boom"))

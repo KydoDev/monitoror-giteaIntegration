@@ -423,6 +423,23 @@ func TestRepository_WithoutRuns(t *testing.T) {
 	}
 }
 
+// A milestone without due date nor issue has no detail: its title alone
+func TestRepository_MilestoneWithoutDetail(t *testing.T) {
+	owner := &models.Owner{Repositories: []models.OwnerRepository{
+		{Name: "api", DefaultBranch: "main", Milestones: []models.Milestone{{Number: 1, Title: "v3"}}},
+	}}
+	mockRepository := new(mocks.Repository)
+	mockRepository.On("GetOwner", "acme").Return(owner, nil)
+	mockRepository.On("GetWorkflowRuns", "acme", "api").Return([]models.WorkflowRun{}, nil)
+	mockRepository.On("GetCommitActivity", "acme", "api").Return([]models.CommitWeek{}, nil)
+	mockRepository.On("SearchIssues", mock.Anything, maxSearchPages).Return(nil, 0, nil)
+
+	tile, err := newBoardUsecase(mockRepository).Repository(&models.RepositoryParams{Owner: "acme", Repository: "api"})
+	if assert.NoError(t, err) {
+		assert.Equal(t, "v3", tile.Message)
+	}
+}
+
 func TestRepository_Errors(t *testing.T) {
 	mockRepository := new(mocks.Repository)
 	mockRepository.On("GetOwner", "acme").Return(boardOwner(), nil)
