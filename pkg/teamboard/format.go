@@ -43,6 +43,17 @@ func DaysUntil(now, due time.Time) int {
 	return int(math.Round(dueDay.Sub(today).Hours() / 24))
 }
 
+// JoinDetails joins the non-empty parts of a detail with " · "
+func JoinDetails(parts ...string) string {
+	var kept []string
+	for _, part := range parts {
+		if part != "" {
+			kept = append(kept, part)
+		}
+	}
+	return strings.Join(kept, " · ")
+}
+
 // HumanizeDue returns "due today", "due in 3 days", "2 days overdue", ...
 func HumanizeDue(days int) string {
 	switch {

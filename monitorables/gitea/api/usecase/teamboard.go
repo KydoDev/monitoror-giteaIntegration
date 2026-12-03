@@ -313,7 +313,7 @@ func (gu *giteaUsecase) Repository(params *models.RepositoryParams) (*coreModels
 		}
 	}
 	if summary.milestone != nil {
-		tile.Message = fmt.Sprintf("%s · %s", summary.milestone.Title, milestoneDetail(now, *summary.milestone))
+		tile.Message = teamboard.JoinDetails(summary.milestone.Title, milestoneDetail(now, *summary.milestone))
 	}
 
 	return tile, nil

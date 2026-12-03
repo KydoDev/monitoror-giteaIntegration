@@ -414,7 +414,7 @@ func (gu *githubUsecase) Repository(params *models.RepositoryParams) (*coreModel
 	}
 
 	if milestone := nextMilestone(repository.Milestones); milestone != nil {
-		tile.Message = fmt.Sprintf("%s · %s", milestone.Title, milestoneDetail(now, *milestone))
+		tile.Message = teamboard.JoinDetails(milestone.Title, milestoneDetail(now, *milestone))
 	}
 
 	return tile, nil

@@ -135,6 +135,12 @@ func TestFormats(t *testing.T) {
 	assert.Equal(t, "y", DefaultOr("y", "x"))
 }
 
+func TestJoinDetails(t *testing.T) {
+	assert.Equal(t, "v2 · 50%", JoinDetails("v2", "", "50%"))
+	assert.Equal(t, "v3", JoinDetails("v3", ""))
+	assert.Empty(t, JoinDetails())
+}
+
 func TestWeeklyCounts(t *testing.T) {
 	dates := []time.Time{now, now.Add(time.Hour), now.AddDate(0, 0, -8), now.AddDate(0, 0, -30)}
 	assert.Equal(t, []string{"0", "1", "2"}, WeeklyCounts(now, dates, 3))
