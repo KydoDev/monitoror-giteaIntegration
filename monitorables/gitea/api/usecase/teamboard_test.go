@@ -11,6 +11,7 @@ import (
 	"github.com/monitoror/monitoror/monitorables/gitea/api"
 	"github.com/monitoror/monitoror/monitorables/gitea/api/mocks"
 	"github.com/monitoror/monitoror/monitorables/gitea/api/models"
+	"github.com/monitoror/monitoror/pkg/teamboard"
 
 	. "github.com/AlekSi/pointer"
 	"github.com/stretchr/testify/assert"
@@ -254,7 +255,7 @@ func TestRepository_WithoutCI(t *testing.T) {
 			{Label: "Issues", Detail: "3"},
 			{Label: "Bugs", Detail: "1", Tag: "bug"},
 		}, tile.Items)
-		assert.Equal(t, "Sprint 47 · "+humanizeDue(3)+" · 50%", tile.Message)
+		assert.Equal(t, "Sprint 47 · "+teamboard.HumanizeDue(3)+" · 50%", tile.Message)
 	}
 
 	// The summary is cached
@@ -335,34 +336,7 @@ func TestContributions_OrganizationError(t *testing.T) {
 	}
 }
 
-func TestTTLCache(t *testing.T) {
-	cache := newTTLCache()
-	loads := 0
-	load := func() (interface{}, error) { loads++; return loads, nil }
-
-	value, _ := cache.get("k", time.Minute, boardNow, load)
-	assert.Equal(t, 1, value)
-	value, _ = cache.get("k", time.Minute, boardNow.Add(30*time.Second), load)
-	assert.Equal(t, 1, value)
-	value, _ = cache.get("k", time.Minute, boardNow.Add(time.Minute), load)
-	assert.Equal(t, 2, value)
-
-	_, err := cache.get("e", time.Minute, boardNow, func() (interface{}, error) { return nil, errors.New("boom") })
-	assert.Error(t, err)
-	value, _ = cache.get("e", time.Minute, boardNow, load)
-	assert.Equal(t, 3, value, "errors are not cached")
-
-	var nilCache *ttlCache
-	value, _ = nilCache.get("k", time.Minute, boardNow, load)
-	assert.Equal(t, 4, value)
-}
-
 func TestTeamBoardHelpers(t *testing.T) {
-	assert.Equal(t, "now", humanizeAge(boardNow, boardNow.Add(-30*time.Second)))
-	assert.Equal(t, "12m", humanizeAge(boardNow, boardNow.Add(-12*time.Minute)))
-	assert.Equal(t, "45s", humanizeDuration(45*time.Second))
-	assert.Equal(t, "1h05", humanizeDuration(65*time.Minute))
-	assert.Equal(t, "2 bugs", pluralize(2, "bug"))
 	assert.Equal(t, coreModels.WarningStatus, worstStatus(coreModels.SuccessStatus, coreModels.WarningStatus))
 	assert.Equal(t, coreModels.FailedStatus, worstStatus(coreModels.FailedStatus, coreModels.WarningStatus))
 	assert.Equal(t, coreModels.SuccessStatus, milestoneStatus(boardNow, models.Milestone{DueOn: ToTime(boardNow.AddDate(0, 0, -1))}))
@@ -470,24 +444,4 @@ func TestContributions_OrganizationAllMembersFail(t *testing.T) {
 	if assert.Error(t, err) {
 		assert.Equal(t, "unable to load contributions", err.Error())
 	}
-}
-
-func TestTTLCache_Bounded(t *testing.T) {
-	cache := newTTLCache()
-	load := func() (interface{}, error) { return 1, nil }
-
-	for i := 0; i < maxEntries; i++ {
-		_, _ = cache.get(cacheKey("k", string(rune('a'+i%26)), time.Duration(i).String()), time.Minute, boardNow, load)
-	}
-	assert.Len(t, cache.entries, maxEntries)
-
-	// Expired entries are removed first
-	_, _ = cache.get("new", time.Minute, boardNow.Add(time.Hour), load)
-	assert.Len(t, cache.entries, 1)
-
-	// Without expired entries, the cache starts over
-	for i := 0; i < maxEntries; i++ {
-		_, _ = cache.get(cacheKey("x", time.Duration(i).String()), time.Hour, boardNow.Add(time.Hour), load)
-	}
-	assert.LessOrEqual(t, len(cache.entries), maxEntries)
 }

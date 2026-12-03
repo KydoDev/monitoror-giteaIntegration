@@ -89,18 +89,6 @@ func TestNextMilestone(t *testing.T) {
 	assert.Equal(t, int64(1), nextMilestone([]models.Milestone{{ID: 5, DueOn: early}, {ID: 1, DueOn: early}}).ID)
 }
 
-func TestDaysUntil_DaylightSavingTime(t *testing.T) {
-	rome, err := time.LoadLocation("Europe/Rome")
-	if !assert.NoError(t, err) {
-		return
-	}
-	// 25 October 2026 lasts 25 hours in Rome
-	now := time.Date(2026, 10, 24, 23, 30, 0, 0, rome)
-	assert.Equal(t, 2, daysUntil(now, time.Date(2026, 10, 26, 0, 30, 0, 0, rome)))
-	// Due date stored in UTC, still the next day in Rome
-	assert.Equal(t, 1, daysUntil(now, time.Date(2026, 10, 24, 22, 30, 0, 0, time.UTC)))
-}
-
 func TestMilestonesGenerator(t *testing.T) {
 	mockRepository := new(mocks.Repository)
 	mockRepository.On("GetRepositories", "org").Return([]models.Repository{

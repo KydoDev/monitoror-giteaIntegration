@@ -17,6 +17,7 @@ import (
 	"github.com/monitoror/monitoror/pkg/contributions"
 	"github.com/monitoror/monitoror/pkg/git"
 	"github.com/monitoror/monitoror/pkg/hash"
+	"github.com/monitoror/monitoror/pkg/teamboard"
 
 	"github.com/AlekSi/pointer"
 )
@@ -32,7 +33,7 @@ type (
 		now func() time.Time
 
 		// aggregates keeps the slow-changing data of the team board tiles
-		aggregates *ttlCache
+		aggregates *teamboard.TTLCache
 	}
 )
 
@@ -55,7 +56,7 @@ func NewGiteaUsecase(repository api.Repository) api.Usecase {
 		repository:  repository,
 		buildsCache: cache.NewBuildCache(buildCacheSize),
 		now:         time.Now,
-		aggregates:  newTTLCache(),
+		aggregates:  teamboard.NewTTLCache(),
 	}
 }
 
