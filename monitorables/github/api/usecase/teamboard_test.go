@@ -222,6 +222,32 @@ func TestActions_RepositoryErrors(t *testing.T) {
 	}
 }
 
+// A failure is kept for a minute: a token without the Actions permission does not query every repository
+// on each refresh. A rate limit is not kept.
+func TestActions_FailuresCached(t *testing.T) {
+	mockRepository := new(mocks.Repository)
+	mockRepository.On("GetOwner", "acme").Return(boardOwner(), nil).Once()
+	mockRepository.On("GetWorkflowRuns", "acme", "api").Return(nil, &models.StatusError{StatusCode: 403}).Once()
+	mockRepository.On("GetWorkflowRuns", "acme", "web").
+		Return(nil, &models.RateLimitError{Resource: "core", Until: boardNow}).Twice()
+
+	gu := newBoardUsecase(mockRepository)
+	for i := 0; i < 2; i++ {
+		_, err := gu.Actions(&models.ListParams{Owner: "acme"})
+		assert.Error(t, err)
+	}
+	mockRepository.AssertExpectations(t)
+
+	// Retried after a minute
+	mockRepository.On("GetOwner", "acme").Return(boardOwner(), nil).Once()
+	mockRepository.On("GetWorkflowRuns", "acme", "api").Return([]models.WorkflowRun{}, nil).Once()
+	mockRepository.On("GetWorkflowRuns", "acme", "web").Return([]models.WorkflowRun{}, nil).Once()
+	gu.now = func() time.Time { return boardNow.Add(failureTTL) }
+	_, err := gu.Actions(&models.ListParams{Owner: "acme"})
+	assert.NoError(t, err)
+	mockRepository.AssertExpectations(t)
+}
+
 func TestActions_BoundedRepositories(t *testing.T) {
 	owner := &models.Owner{Organization: true}
 	for i := 0; i < maxRunsRepositories+5; i++ {
@@ -291,7 +317,7 @@ func TestRepository_RunningBuild(t *testing.T) {
 		{ID: 2, Repository: "api", WorkflowID: 1, Workflow: "CI", Branch: "main", HeadSHA: "old", Status: "completed", Conclusion: "success",
 			CreatedAt: boardNow.Add(-time.Hour), StartedAt: boardNow.Add(-time.Hour), UpdatedAt: boardNow.Add(-50 * time.Minute)},
 	}, nil)
-	mockRepository.On("GetWeeklyCommits", "acme", "api").Return([]int{9, 9, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}, nil)
+	mockRepository.On("GetCommitActivity", "acme", "api").Return(commitWeeks(9, 9, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), nil)
 	mockRepository.On("SearchIssues", "org:acme is:issue is:open archived:false", maxSearchPages).Return([]models.Issue{
 		{Repository: "api", Labels: []string{"bug"}}, {Repository: "web", Labels: []string{"bug"}}, {Repository: "api"},
 	}, 3, nil)
@@ -322,7 +348,7 @@ func TestRepository_FinishedBuilds(t *testing.T) {
 	mockRepository := new(mocks.Repository)
 	mockRepository.On("GetOwner", "acme").Return(boardOwner(), nil)
 	mockRepository.On("GetWorkflowRuns", "acme", "api").Return(runs, nil)
-	mockRepository.On("GetWeeklyCommits", "acme", "api").Return(nil, errors.New("not ready"))
+	mockRepository.On("GetCommitActivity", "acme", "api").Return(nil, errors.New("not ready"))
 	mockRepository.On("SearchIssues", mock.Anything, maxSearchPages).Return(nil, 0, errors.New("boom"))
 
 	gu := newBoardUsecase(mockRepository)
@@ -350,7 +376,7 @@ func TestRepository_WithoutRuns(t *testing.T) {
 	mockRepository.On("GetOwner", "acme").Return(boardOwner(), nil)
 	mockRepository.On("GetWorkflowRuns", "acme", "api").Return(nil, &models.StatusError{StatusCode: 404})
 	mockRepository.On("GetWorkflowRuns", "acme", "web").Return([]models.WorkflowRun{{Branch: "other"}}, nil)
-	mockRepository.On("GetWeeklyCommits", "acme", mock.Anything).Return([]int{}, nil)
+	mockRepository.On("GetCommitActivity", "acme", mock.Anything).Return([]models.CommitWeek{}, nil)
 	mockRepository.On("SearchIssues", mock.Anything, maxSearchPages).Return(nil, 0, nil)
 
 	// Checks of the head commit
@@ -399,69 +425,70 @@ func TestRepositoriesGenerator(t *testing.T) {
 	assert.Error(t, err)
 }
 
+// commitWeeks returns weeks of commits, the commits of each week on its Monday
+func commitWeeks(totals ...int) []models.CommitWeek {
+	weeks := make([]models.CommitWeek, len(totals))
+	for i, total := range totals {
+		weeks[i].Days[1] = total
+	}
+	return weeks
+}
+
 func TestContributions_Organization(t *testing.T) {
+	sunday := time.Date(boardNow.Year(), boardNow.Month(), boardNow.Day(), 0, 0, 0, 0, time.UTC).
+		AddDate(0, 0, -int(boardNow.Weekday()))
 	mockRepository := new(mocks.Repository)
-	mockRepository.On("GetOrganizationMembers", "acme").Return([]string{"alice", "bob", "hidden"}, nil).Once()
-	mockRepository.On("GetContributions", "alice", mock.Anything, boardNow).
-		Return([]models.Contribution{{Date: "2026-11-20", Count: 2}}, nil).Once()
-	mockRepository.On("GetContributions", "bob", mock.Anything, boardNow).
-		Return([]models.Contribution{{Date: "2026-11-20", Count: 3}, {Date: "2026-11-19", Count: 1}}, nil).Once()
-	mockRepository.On("GetContributions", "hidden", mock.Anything, boardNow).Return(nil, errors.New("boom")).Once()
+	mockRepository.On("GetOwner", "acme").Return(boardOwner(), nil).Once()
+	mockRepository.On("GetCommitActivity", "acme", "api").Return([]models.CommitWeek{
+		{Start: sunday.AddDate(0, 0, -7), Days: [7]int{5}},
+		{Start: sunday, Days: [7]int{1, 2}},
+	}, nil).Once()
+	mockRepository.On("GetCommitActivity", "acme", "web").Return([]models.CommitWeek{{Start: sunday, Days: [7]int{0, 3}}}, nil).Once()
 
 	gu := newBoardUsecase(mockRepository)
 	tile, err := gu.Contributions(&models.ContributionsParams{Organization: "acme", Weeks: 1})
 	if assert.NoError(t, err) {
 		assert.Equal(t, "acme", tile.Label)
-		values := tile.Metrics.Values
-		assert.Equal(t, []string{"1", "5"}, values[len(values)-2:])
+		// Sunday, then Monday: the commits of both repositories
+		assert.Equal(t, []string{"1", "5"}, tile.Metrics.Values[:2])
 	}
 
 	// Cached: no new request
 	_, err = gu.Contributions(&models.ContributionsParams{Organization: "acme", Weeks: 1})
 	assert.NoError(t, err)
 	mockRepository.AssertExpectations(t)
+	// Archived and empty repositories are not read
+	mockRepository.AssertNotCalled(t, "GetCommitActivity", "acme", "old")
+	mockRepository.AssertNotCalled(t, "GetCommitActivity", "acme", "new")
 }
 
 func TestContributions_OrganizationErrors(t *testing.T) {
 	mockRepository := new(mocks.Repository)
-	mockRepository.On("GetOrganizationMembers", "acme").Return(nil, errors.New("boom"))
-	mockRepository.On("GetOrganizationMembers", "solo").Return([]string{"alice"}, nil)
-	mockRepository.On("GetContributions", "alice", mock.Anything, boardNow).Return(nil, errors.New("boom"))
-	mockRepository.On("GetOrganizationMembers", "busy").Return(nil, &models.RateLimitError{Resource: "core", Until: boardNow})
+	mockRepository.On("GetOwner", "ghost").Return(nil, errors.New("boom"))
+	mockRepository.On("GetOwner", mock.Anything).Return(boardOwner(), nil)
+	mockRepository.On("GetCommitActivity", "partial", "api").Return(nil, errors.New("not ready"))
+	mockRepository.On("GetCommitActivity", "partial", "web").Return(commitWeeks(2), nil)
+	mockRepository.On("GetCommitActivity", "solo", mock.Anything).Return(nil, errors.New("not ready"))
+	mockRepository.On("GetCommitActivity", "busy", "api").Return(nil, &models.RateLimitError{Resource: "core", Until: boardNow})
 
 	gu := newBoardUsecase(mockRepository)
-	_, err := gu.Contributions(&models.ContributionsParams{Organization: "acme"})
+	_, err := gu.Contributions(&models.ContributionsParams{Organization: "ghost"})
 	if assert.Error(t, err) {
-		assert.Equal(t, "unable to load organization members", err.Error())
+		assert.Equal(t, "unable to load repositories", err.Error())
 	}
+	// A repository not computed yet is skipped
+	_, err = gu.Contributions(&models.ContributionsParams{Organization: "partial"})
+	assert.NoError(t, err)
 	_, err = gu.Contributions(&models.ContributionsParams{Organization: "solo"})
 	if assert.Error(t, err) {
-		assert.Equal(t, "unable to load contributions", err.Error())
+		assert.Equal(t, "unable to load commit activity", err.Error())
 	}
+	// A rate limit stops the sum at once
 	_, err = gu.Contributions(&models.ContributionsParams{Organization: "busy"})
 	if assert.Error(t, err) {
 		assert.Contains(t, err.Error(), "GitHub rate limit reached")
 	}
-}
-
-// A rate limit stops the sum at once: a partial sum is neither shown nor cached
-func TestContributions_OrganizationRateLimited(t *testing.T) {
-	mockRepository := new(mocks.Repository)
-	mockRepository.On("GetOrganizationMembers", "acme").Return([]string{"alice", "bob", "carol"}, nil).Twice()
-	mockRepository.On("GetContributions", "alice", mock.Anything, boardNow).
-		Return([]models.Contribution{{Date: "2026-11-20", Count: 2}}, nil).Twice()
-	mockRepository.On("GetContributions", "bob", mock.Anything, boardNow).
-		Return(nil, &models.RateLimitError{Resource: "graphql", Until: boardNow}).Twice()
-
-	gu := newBoardUsecase(mockRepository)
-	for i := 0; i < 2; i++ {
-		_, err := gu.Contributions(&models.ContributionsParams{Organization: "acme", Weeks: 1})
-		if assert.Error(t, err) {
-			assert.Contains(t, err.Error(), "GitHub rate limit reached")
-		}
-	}
-	mockRepository.AssertExpectations(t)
-	mockRepository.AssertNotCalled(t, "GetContributions", "carol", mock.Anything, mock.Anything)
+	mockRepository.AssertNotCalled(t, "GetCommitActivity", "busy", "web")
 }
 
 func TestParseWorkflowRun(t *testing.T) {

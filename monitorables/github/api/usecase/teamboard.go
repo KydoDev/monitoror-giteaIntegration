@@ -36,18 +36,18 @@ const (
 	// from which the milestone is shown as a warning
 	milestoneWarningDays = 3
 
-	ownerTTL         = time.Minute
-	searchTTL        = time.Minute
-	runsTTL          = time.Minute
-	statsTTL         = 15 * time.Minute
-	contributionsTTL = 15 * time.Minute
+	ownerTTL  = time.Minute
+	searchTTL = time.Minute
+	runsTTL   = time.Minute
+	statsTTL  = 15 * time.Minute
+	// failureTTL keeps a failed load, so a tile that keeps failing (unknown owner, token without the Actions
+	// permission) does not send its requests again on every refresh
+	failureTTL = time.Minute
 
 	// maxRunsRepositories bounds the repositories whose runs are read, most recently pushed first
 	maxRunsRepositories = 30
 	// maxSearchPages bounds the pages of 100 issues or pull requests read by a search
 	maxSearchPages = 3
-	// maxContributionsMembers bounds the calendars read for the contributions of an organization
-	maxContributionsMembers = 100
 )
 
 // PullRequests lists the open pull requests of every repository of an owner, oldest first.
@@ -339,13 +339,17 @@ func (gu *githubUsecase) Repository(params *models.RepositoryParams) (*coreModel
 	}
 
 	// Commit activity, read rarely: GitHub computes it in the background
-	if weekly, err := gu.weeklyCommits(params.Owner, repository.Name); err == nil && len(weekly) > 0 {
-		if len(weekly) > activityWeeks {
-			weekly = weekly[len(weekly)-activityWeeks:]
+	if weeks, err := gu.commitActivity(params.Owner, repository.Name); err == nil && len(weeks) > 0 {
+		if len(weeks) > activityWeeks {
+			weeks = weeks[len(weeks)-activityWeeks:]
 		}
 		tile.WithMetrics(coreModels.NumberUnit)
-		for _, count := range weekly {
-			tile.Metrics.Values = append(tile.Metrics.Values, strconv.Itoa(count))
+		for _, week := range weeks {
+			total := 0
+			for _, count := range week.Days {
+				total += count
+			}
+			tile.Metrics.Values = append(tile.Metrics.Values, strconv.Itoa(total))
 		}
 	}
 
@@ -479,7 +483,11 @@ func (gu *githubUsecase) computeRunsBuild(tile *coreModels.Tile, runs []models.W
 // owner returns the snapshot of an owner, cached for a minute
 func (gu *githubUsecase) owner(owner string) (*models.Owner, error) {
 	value, err := gu.aggregates.Get(teamboard.CacheKey("owner", owner), ownerTTL, gu.now(), func() (interface{}, error) {
-		return gu.repository.GetOwner(owner)
+		snapshot, err := gu.repository.GetOwner(owner)
+		if err != nil {
+			return nil, cacheFailure(err)
+		}
+		return snapshot, nil
 	})
 	if err != nil {
 		return nil, err
@@ -498,7 +506,7 @@ func (gu *githubUsecase) searchIssues(owner, kind string) ([]models.Issue, int, 
 	value, err := gu.aggregates.Get(teamboard.CacheKey("search", owner, kind), searchTTL, gu.now(), func() (interface{}, error) {
 		snapshot, err := gu.owner(owner)
 		if err != nil {
-			return nil, err
+			return nil, cacheFailure(err)
 		}
 		qualifier := "user"
 		if snapshot.Organization {
@@ -508,7 +516,7 @@ func (gu *githubUsecase) searchIssues(owner, kind string) ([]models.Issue, int, 
 		query := fmt.Sprintf("%s:%s is:%s is:open archived:false", qualifier, owner, kind)
 		issues, total, err := gu.repository.SearchIssues(query, maxSearchPages)
 		if err != nil {
-			return nil, err
+			return nil, cacheFailure(err)
 		}
 		return searchResult{issues, total}, nil
 	})
@@ -523,7 +531,11 @@ func (gu *githubUsecase) searchIssues(owner, kind string) ([]models.Issue, int, 
 // repositoryRuns returns the latest workflow runs of a repository, cached for a minute
 func (gu *githubUsecase) repositoryRuns(owner, repository string) ([]models.WorkflowRun, error) {
 	value, err := gu.aggregates.Get(teamboard.CacheKey("runs", owner, repository), runsTTL, gu.now(), func() (interface{}, error) {
-		return gu.repository.GetWorkflowRuns(owner, repository)
+		runs, err := gu.repository.GetWorkflowRuns(owner, repository)
+		if err != nil {
+			return nil, cacheFailure(err)
+		}
+		return runs, nil
 	})
 	if err != nil {
 		return nil, err
@@ -531,58 +543,71 @@ func (gu *githubUsecase) repositoryRuns(owner, repository string) ([]models.Work
 	return value.([]models.WorkflowRun), nil
 }
 
-// weeklyCommits returns the commits of each of the last 52 weeks of a repository, cached for a while
-func (gu *githubUsecase) weeklyCommits(owner, repository string) ([]int, error) {
+// commitActivity returns the commits of each day of the last 52 weeks of a repository, cached for a while
+func (gu *githubUsecase) commitActivity(owner, repository string) ([]models.CommitWeek, error) {
 	value, err := gu.aggregates.Get(teamboard.CacheKey("stats", owner, repository), statsTTL, gu.now(), func() (interface{}, error) {
-		return gu.repository.GetWeeklyCommits(owner, repository)
+		weeks, err := gu.repository.GetCommitActivity(owner, repository)
+		if err != nil {
+			return nil, cacheFailure(err)
+		}
+		return weeks, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return value.([]int), nil
+	return value.([]models.CommitWeek), nil
 }
 
-// organizationContributions sums the contributions calendars of the members of an organization,
-// cached for a while: days are the granularity.
-// Members whose calendar cannot be read are skipped; it fails when all fail, and as soon as a rate limit
-// is reached: a partial sum would be cached as the total.
-func (gu *githubUsecase) organizationContributions(organization string, from, to time.Time) ([]models.Contribution, error) {
-	key := teamboard.CacheKey("contributions", organization, from.Format("2006-01-02"))
-	value, err := gu.aggregates.Get(key, contributionsTTL, gu.now(), func() (interface{}, error) {
-		members, err := gu.repository.GetOrganizationMembers(organization)
-		if err != nil {
-			return nil, &messageError{message: errorMessage(err, "unable to load organization members"), err: err}
-		}
-		if len(members) > maxContributionsMembers {
-			members = members[:maxContributionsMembers]
-		}
-
-		items := []models.Contribution{}
-		var lastErr error
-		loaded := 0
-		for _, member := range members {
-			memberItems, err := gu.repository.GetContributions(member, from, to)
-			if err != nil {
-				var rateLimitError *models.RateLimitError
-				if errors.As(err, &rateLimitError) {
-					return nil, &messageError{message: errorMessage(err, ""), err: err}
-				}
-				lastErr = err
-				continue
-			}
-			loaded++
-			items = append(items, memberItems...)
-		}
-		if loaded == 0 && lastErr != nil {
-			return nil, &messageError{message: errorMessage(lastErr, "unable to load contributions"), err: lastErr}
-		}
-
-		return items, nil
-	})
+// organizationContributions sums the commits of each day of the repositories of an organization: the
+// contributions calendars of its members cannot tell their contributions to its private repositories.
+// Repositories whose activity cannot be read (GitHub computes it in the background) are skipped;
+// it fails when all fail, and as soon as a rate limit is reached.
+func (gu *githubUsecase) organizationContributions(organization string) ([]models.Contribution, error) {
+	snapshot, err := gu.owner(organization)
 	if err != nil {
-		return nil, err
+		return nil, &messageError{message: errorMessage(err, "unable to load repositories"), err: err}
 	}
-	return value.([]models.Contribution), nil
+
+	items := []models.Contribution{}
+	var lastErr error
+	loaded := 0
+	for _, repository := range snapshot.Repositories {
+		if repository.Archived || repository.Empty {
+			continue
+		}
+		weeks, err := gu.commitActivity(organization, repository.Name)
+		if err != nil {
+			var rateLimitError *models.RateLimitError
+			if errors.As(err, &rateLimitError) {
+				return nil, &messageError{message: errorMessage(err, ""), err: err}
+			}
+			lastErr = err
+			continue
+		}
+		loaded++
+		for _, week := range weeks {
+			for i, count := range week.Days {
+				if count > 0 {
+					items = append(items, models.Contribution{Date: week.Start.AddDate(0, 0, i).Format("2006-01-02"), Count: count})
+				}
+			}
+		}
+	}
+	if loaded == 0 && lastErr != nil {
+		return nil, &messageError{message: errorMessage(lastErr, "unable to load commit activity"), err: lastErr}
+	}
+
+	return items, nil
+}
+
+// cacheFailure makes the aggregates cache keep err for failureTTL. Rate limits are not kept:
+// the repository sends no request while they last, and the tile shows when it retries.
+func cacheFailure(err error) error {
+	var rateLimitError *models.RateLimitError
+	if errors.As(err, &rateLimitError) {
+		return err
+	}
+	return teamboard.CacheError(err, failureTTL)
 }
 
 // messageError carries the message of the error tile and the cause

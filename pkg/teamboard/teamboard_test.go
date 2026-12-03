@@ -2,6 +2,8 @@ package teamboard
 
 import (
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,6 +32,62 @@ func TestTTLCache(t *testing.T) {
 	var nilCache *TTLCache
 	value, _ = nilCache.Get("k", time.Minute, now, load)
 	assert.Equal(t, 4, value)
+}
+
+func TestTTLCache_CachedError(t *testing.T) {
+	cache := NewTTLCache()
+	boom := errors.New("boom")
+	loads := 0
+	load := func() (interface{}, error) { loads++; return nil, CacheError(boom, time.Minute) }
+
+	_, err := cache.Get("k", time.Hour, now, load)
+	assert.Equal(t, boom, err)
+	_, err = cache.Get("k", time.Hour, now.Add(30*time.Second), load)
+	assert.Equal(t, boom, err)
+	assert.Equal(t, 1, loads, "kept for its own ttl")
+	assert.Equal(t, "boom", CacheError(boom, time.Minute).Error())
+
+	_, _ = cache.Get("k", time.Hour, now.Add(time.Minute), load)
+	assert.Equal(t, 2, loads)
+}
+
+func TestTTLCache_SharedLoad(t *testing.T) {
+	cache := NewTTLCache()
+	var loads int32
+	release := make(chan struct{})
+	load := func() (interface{}, error) { //nolint:unparam // the signature of a load
+		atomic.AddInt32(&loads, 1)
+		<-release
+		return "v", nil
+	}
+
+	var wait sync.WaitGroup
+	values := make([]interface{}, 5)
+	for i := range values {
+		wait.Add(1)
+		go func(i int) {
+			defer wait.Done()
+			values[i], _ = cache.Get("k", time.Minute, now, load)
+		}(i)
+	}
+	// Let every Get reach the cache before the load ends
+	for {
+		cache.mutex.Lock()
+		started := len(cache.loads) == 1
+		cache.mutex.Unlock()
+		if started && atomic.LoadInt32(&loads) == 1 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+	wait.Wait()
+
+	assert.Equal(t, int32(1), atomic.LoadInt32(&loads))
+	for _, value := range values {
+		assert.Equal(t, "v", value)
+	}
 }
 
 func TestTTLCache_Bounded(t *testing.T) {

@@ -72,8 +72,13 @@ const (
 func NewGithubRepository(config *config.Github) api.Repository {
 	httpClient := &http.Client{
 		Transport: &oauth2.Transport{
-			// Use NewMemoryCacheTransport to save github rate limit
-			Base:   httpcache.NewMemoryCacheTransport(),
+			// Use an HTTP cache to save github rate limit: revalidated responses (304) are not counted.
+			// Bodies and cache are bounded, as the httpcache transport buffers every cacheable body.
+			Base: &httpcache.Transport{
+				Transport:           &limitBodyTransport{base: http.DefaultTransport, maxSize: maxResponseBodySize},
+				Cache:               newBoundedCache(maxHTTPCacheSize),
+				MarkCachedResponses: true,
+			},
 			Source: oauth2.StaticTokenSource(&oauth2.Token{AccessToken: config.Token}),
 		},
 		Timeout: time.Duration(config.Timeout) * time.Millisecond,

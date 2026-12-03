@@ -21,7 +21,6 @@ type (
 		GetOwner(owner string) (*models.Owner, error)
 		SearchIssues(query string, maxPages int) ([]models.Issue, int, error)
 		GetWorkflowRuns(owner, repository string) ([]models.WorkflowRun, error)
-		GetWeeklyCommits(owner, repository string) ([]int, error)
-		GetOrganizationMembers(organization string) ([]string, error)
+		GetCommitActivity(owner, repository string) ([]models.CommitWeek, error)
 	}
 )

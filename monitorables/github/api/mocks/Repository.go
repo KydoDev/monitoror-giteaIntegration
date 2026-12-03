@@ -74,6 +74,36 @@ func (_m *Repository) GetCommit(owner string, repository string, sha string) (*m
 	return r0, r1
 }
 
+// GetCommitActivity provides a mock function with given fields: owner, repository
+func (_m *Repository) GetCommitActivity(owner string, repository string) ([]models.CommitWeek, error) {
+	ret := _m.Called(owner, repository)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetCommitActivity")
+	}
+
+	var r0 []models.CommitWeek
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, string) ([]models.CommitWeek, error)); ok {
+		return rf(owner, repository)
+	}
+	if rf, ok := ret.Get(0).(func(string, string) []models.CommitWeek); ok {
+		r0 = rf(owner, repository)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.CommitWeek)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, string) error); ok {
+		r1 = rf(owner, repository)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
 // GetContributions provides a mock function with given fields: user, from, to
 func (_m *Repository) GetContributions(user string, from time.Time, to time.Time) ([]models.Contribution, error) {
 	ret := _m.Called(user, from, to)
@@ -125,36 +155,6 @@ func (_m *Repository) GetCount(query string) (int, error) {
 
 	if rf, ok := ret.Get(1).(func(string) error); ok {
 		r1 = rf(query)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// GetOrganizationMembers provides a mock function with given fields: organization
-func (_m *Repository) GetOrganizationMembers(organization string) ([]string, error) {
-	ret := _m.Called(organization)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetOrganizationMembers")
-	}
-
-	var r0 []string
-	var r1 error
-	if rf, ok := ret.Get(0).(func(string) ([]string, error)); ok {
-		return rf(organization)
-	}
-	if rf, ok := ret.Get(0).(func(string) []string); ok {
-		r0 = rf(organization)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]string)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(string) error); ok {
-		r1 = rf(organization)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -240,36 +240,6 @@ func (_m *Repository) GetPullRequests(owner string, repository string) ([]models
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]models.PullRequest)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(string, string) error); ok {
-		r1 = rf(owner, repository)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// GetWeeklyCommits provides a mock function with given fields: owner, repository
-func (_m *Repository) GetWeeklyCommits(owner string, repository string) ([]int, error) {
-	ret := _m.Called(owner, repository)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetWeeklyCommits")
-	}
-
-	var r0 []int
-	var r1 error
-	if rf, ok := ret.Get(0).(func(string, string) ([]int, error)); ok {
-		return rf(owner, repository)
-	}
-	if rf, ok := ret.Get(0).(func(string, string) []int); ok {
-		r0 = rf(owner, repository)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]int)
 		}
 	}
 

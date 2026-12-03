@@ -21,7 +21,6 @@ const (
 	maxSnapshotBodySize    = 4 << 20 // 4 MiB
 	searchPageSize         = 100
 	workflowRunsPageSize   = 30
-	membersPageSize        = 100
 	defaultRateLimitPause  = time.Minute
 	maxRateLimitPause      = time.Hour
 	graphqlRateLimitedType = "RATE_LIMITED"
@@ -163,12 +162,9 @@ type (
 		} `json:"workflow_runs"`
 	}
 
-	participationResponse struct {
-		All []int `json:"all"`
-	}
-
-	memberResponse struct {
-		Login string `json:"login"`
+	commitActivityResponse []struct {
+		Week int64 `json:"week"`
+		Days []int `json:"days"`
 	}
 )
 
@@ -301,33 +297,24 @@ func (gr *githubRepository) GetWorkflowRuns(owner, repository string) ([]models.
 	return runs, nil
 }
 
-// GetWeeklyCommits returns the number of commits of each of the last 52 weeks of a repository, oldest first.
+// GetCommitActivity returns the commits of each day of the last 52 weeks of a repository (default branch,
+// every author), oldest week first.
 // GitHub computes these statistics in the background: the first request may fail with errStatsNotReady.
-func (gr *githubRepository) GetWeeklyCommits(owner, repository string) ([]int, error) {
-	result := &participationResponse{}
-	path := fmt.Sprintf("repos/%s/%s/stats/participation", url.PathEscape(owner), url.PathEscape(repository))
-	if err := gr.getJSON(path, nil, result); err != nil {
+func (gr *githubRepository) GetCommitActivity(owner, repository string) ([]models.CommitWeek, error) {
+	var result commitActivityResponse
+	path := fmt.Sprintf("repos/%s/%s/stats/commit_activity", url.PathEscape(owner), url.PathEscape(repository))
+	if err := gr.getJSON(path, nil, &result); err != nil {
 		return nil, err
 	}
 
-	return result.All, nil
-}
-
-// GetOrganizationMembers returns the logins of the first 100 members of an organization.
-// Members who hide their membership are listed only when the token belongs to a member (read:org scope).
-func (gr *githubRepository) GetOrganizationMembers(organization string) ([]string, error) {
-	var result []memberResponse
-	path := fmt.Sprintf("orgs/%s/members", url.PathEscape(organization))
-	if err := gr.getJSON(path, url.Values{"per_page": {strconv.Itoa(membersPageSize)}}, &result); err != nil {
-		return nil, err
+	weeks := make([]models.CommitWeek, 0, len(result))
+	for _, week := range result {
+		commitWeek := models.CommitWeek{Start: time.Unix(week.Week, 0).UTC()}
+		copy(commitWeek.Days[:], week.Days)
+		weeks = append(weeks, commitWeek)
 	}
 
-	members := make([]string, 0, len(result))
-	for _, member := range result {
-		members = append(members, member.Login)
-	}
-
-	return members, nil
+	return weeks, nil
 }
 
 // getJSON sends a GET request to the REST API and decodes the JSON response into target
@@ -368,6 +355,8 @@ func (gr *githubRepository) getJSON(path string, query url.Values, target interf
 		return errStatsNotReady
 	case response.StatusCode == http.StatusNoContent:
 		return nil
+	case isSecondaryRateLimit(response.StatusCode, data):
+		return gr.limits.block(resource, response.Header)
 	case response.StatusCode != http.StatusOK:
 		return &models.StatusError{StatusCode: response.StatusCode, Body: truncate(strings.TrimSpace(string(data)))}
 	}
@@ -404,6 +393,9 @@ func (gr *githubRepository) graphQL(query string, variables map[string]interface
 	if err != nil {
 		return err
 	}
+	if isSecondaryRateLimit(response.StatusCode, data) {
+		return gr.limits.block("graphql", response.Header)
+	}
 	if response.StatusCode != http.StatusOK {
 		return &models.StatusError{StatusCode: response.StatusCode, Body: truncate(strings.TrimSpace(string(data)))}
 	}
@@ -422,6 +414,12 @@ func (gr *githubRepository) graphQL(query string, variables map[string]interface
 	}
 
 	return nil
+}
+
+// isSecondaryRateLimit tells a secondary rate limit that GitHub reports only in the body of a 403
+// (without Retry-After nor a zero X-RateLimit-Remaining)
+func isSecondaryRateLimit(statusCode int, body []byte) bool {
+	return statusCode == http.StatusForbidden && strings.Contains(strings.ToLower(string(body)), "secondary rate limit")
 }
 
 func newRateLimits() *rateLimits {

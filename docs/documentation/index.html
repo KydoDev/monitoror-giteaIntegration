@@ -1769,8 +1769,8 @@ MO_MONITORABLE_GITEA_SSLVERIFY=true
           </a>
           <p class="note">
             <span class="tag">Tip</span>
-            The team board tiles need the <code>repo</code> and <code>read:org</code> scopes (with a fine-grained
-            token: read access to the repositories, issues, pull requests, Actions and organization members). For an
+            The team board tiles need the <code>repo</code> scope (with a fine-grained token: read access to the
+            repositories, issues, pull requests and Actions). For an
             organization using SAML single sign-on, authorize the token for it.
             They are sized for the rate limits of github.com (5000 requests an hour, 30 searches a minute) and an
             organization of about 30 active repositories; when a limit is reached the tiles show until when and retry
@@ -2088,9 +2088,11 @@ MO_MONITORABLE_GITHUB_COUNTCACHEEXPIRATION=30000
 
         <dt><code>organization</code> <code class="type">string</code></dt>
         <dd>
-          GitHub organization login (from URL): the contributions of its members (first 100) are summed, including
-          their activity outside the organization. Members not visible to the token are skipped.
-          Refreshed every 15 minutes.
+          GitHub organization login (from URL): instead of contributions, the calendar shows the commits of each
+          day to the default branches of its 100 most recently pushed repositories (archived and empty ones
+          excluded), whoever their author. The contributions calendars of its members cannot tell their
+          contributions to private repositories. Refreshed every 15 minutes; GitHub computes these statistics in the
+          background, so a repository may be missing at first. Uses the REST API, one request per repository.
         </dd>
 
         <dt><code>weeks</code> <code class="type">number</code></dt>

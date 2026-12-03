@@ -154,7 +154,7 @@ func (gu *githubUsecase) Contributions(params *models.ContributionsParams) (*cor
 	var err error
 	if params.Organization != "" {
 		tile.Label = params.Organization
-		items, err = gu.organizationContributions(params.Organization, days[0], now)
+		items, err = gu.organizationContributions(params.Organization)
 	} else {
 		items, err = gu.repository.GetContributions(params.User, days[0], now)
 	}

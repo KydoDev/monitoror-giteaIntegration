@@ -71,6 +71,12 @@ type (
 		UpdatedAt  time.Time // completion time of a completed run
 	}
 
+	// CommitWeek holds the commits of each day of a week, Sunday first
+	CommitWeek struct {
+		Start time.Time // Sunday, 00:00 UTC
+		Days  [7]int
+	}
+
 	// RateLimitError is returned while a GitHub rate limit is reached: no request is sent before Until
 	RateLimitError struct {
 		Resource string // core, search or graphql

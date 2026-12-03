@@ -176,12 +176,15 @@ func TestRepository_RateLimitHeaders(t *testing.T) {
 	for _, testcase := range []struct {
 		status  int
 		headers map[string]string
+		body    string
 		limited bool
 		pause   time.Duration
 	}{
 		{status: http.StatusForbidden, headers: map[string]string{"X-RateLimit-Remaining": "0"}, limited: true, pause: time.Minute},
 		{status: http.StatusTooManyRequests, headers: map[string]string{"Retry-After": "30"}, limited: true, pause: 30 * time.Second},
 		{status: http.StatusTooManyRequests, headers: map[string]string{"Retry-After": "86400"}, limited: true, pause: time.Hour},
+		{status: http.StatusTooManyRequests, headers: map[string]string{"Retry-After": "99999999999"}, limited: true, pause: time.Hour},
+		{status: http.StatusForbidden, body: `{"message":"You have exceeded a secondary rate limit."}`, limited: true, pause: time.Minute},
 		{status: http.StatusForbidden, headers: map[string]string{}, limited: false},
 	} {
 		repository := initGraphqlRepository(t, func(w http.ResponseWriter, r *http.Request) {
@@ -189,6 +192,7 @@ func TestRepository_RateLimitHeaders(t *testing.T) {
 				w.Header().Set(key, value)
 			}
 			w.WriteHeader(testcase.status)
+			_, _ = fmt.Fprint(w, testcase.body)
 		})
 
 		before := time.Now()
@@ -202,6 +206,19 @@ func TestRepository_RateLimitHeaders(t *testing.T) {
 			assert.False(t, errors.As(err, &rateLimitError))
 			assert.Error(t, err)
 		}
+	}
+}
+
+func TestRepository_GraphqlSecondaryRateLimit(t *testing.T) {
+	repository := initGraphqlRepository(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = fmt.Fprint(w, `{"message":"You have exceeded a secondary rate limit."}`)
+	})
+
+	_, err := repository.GetOwner("acme")
+	var rateLimitError *models.RateLimitError
+	if assert.True(t, errors.As(err, &rateLimitError)) {
+		assert.Equal(t, "graphql", rateLimitError.Resource)
 	}
 }
 
@@ -244,44 +261,33 @@ func TestRepository_GetWorkflowRuns_NotFound(t *testing.T) {
 	assert.Equal(t, `github returned status 404: {"message":"Not Found"}`, err.Error())
 }
 
-func TestRepository_GetWeeklyCommits(t *testing.T) {
+func TestRepository_GetCommitActivity(t *testing.T) {
 	status := http.StatusAccepted
 	repository := initGraphqlRepository(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Contains(t, r.URL.Path, "/stats/participation")
+		assert.Equal(t, "/repos/acme/my%20repo/stats/commit_activity", r.URL.EscapedPath())
 		w.WriteHeader(status)
 		if status == http.StatusOK {
-			_, _ = fmt.Fprint(w, `{"all":[1,2,3],"owner":[0,0,1]}`)
+			_, _ = fmt.Fprint(w, `[{"total":3,"week":1763856000,"days":[0,1,2,0,0,0,0]}]`)
 		}
 	})
 
 	// GitHub is computing the statistics
-	_, err := repository.GetWeeklyCommits("acme", "api")
+	_, err := repository.GetCommitActivity("acme", "my repo")
 	assert.Equal(t, errStatsNotReady, err)
 
 	status = http.StatusOK
-	weekly, err := repository.GetWeeklyCommits("acme", "api")
+	weeks, err := repository.GetCommitActivity("acme", "my repo")
 	if assert.NoError(t, err) {
-		assert.Equal(t, []int{1, 2, 3}, weekly)
+		assert.Equal(t, []models.CommitWeek{
+			{Start: time.Date(2025, 11, 23, 0, 0, 0, 0, time.UTC), Days: [7]int{0, 1, 2}},
+		}, weeks)
 	}
 
 	// Empty repository
 	status = http.StatusNoContent
-	weekly, err = repository.GetWeeklyCommits("acme", "empty")
+	weeks, err = repository.GetCommitActivity("acme", "my repo")
 	assert.NoError(t, err)
-	assert.Empty(t, weekly)
-}
-
-func TestRepository_GetOrganizationMembers(t *testing.T) {
-	repository := initGraphqlRepository(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/orgs/acme/members", r.URL.Path)
-		assert.Equal(t, "100", r.URL.Query().Get("per_page"))
-		_, _ = fmt.Fprint(w, `[{"login":"alice"},{"login":"bob"}]`)
-	})
-
-	members, err := repository.GetOrganizationMembers("acme")
-	if assert.NoError(t, err) {
-		assert.Equal(t, []string{"alice", "bob"}, members)
-	}
+	assert.Empty(t, weeks)
 }
 
 func TestLastSegment(t *testing.T) {

@@ -3,6 +3,7 @@
 package teamboard
 
 import (
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -16,44 +17,91 @@ const MaxEntries = 1000
 type TTLCache struct {
 	mutex   sync.Mutex
 	entries map[string]ttlEntry
+	loads   map[string]*ttlLoad
 }
 
 type ttlEntry struct {
 	value   interface{}
+	err     error
 	expires time.Time
 }
 
-func NewTTLCache() *TTLCache {
-	return &TTLCache{entries: make(map[string]ttlEntry)}
+// ttlLoad is a load in progress: concurrent Gets of the same key wait for it instead of loading again
+type ttlLoad struct {
+	done  chan struct{}
+	value interface{}
+	err   error
 }
 
-// Get returns the cached value of key, or loads it and keeps it for ttl. Errors are not cached.
-// A nil cache always loads.
+// cachedError is an error that Get keeps for ttl, see CacheError
+type cachedError struct {
+	err error
+	ttl time.Duration
+}
+
+func (e *cachedError) Error() string { return e.err.Error() }
+func (e *cachedError) Unwrap() error { return e.err }
+
+// CacheError makes Get keep err for ttl when a load returns it, so a load that keeps failing
+// is not repeated on every refresh. Get returns err itself.
+func CacheError(err error, ttl time.Duration) error {
+	return &cachedError{err: err, ttl: ttl}
+}
+
+func NewTTLCache() *TTLCache {
+	return &TTLCache{entries: make(map[string]ttlEntry), loads: make(map[string]*ttlLoad)}
+}
+
+// Get returns the cached value of key, or loads it and keeps it for ttl. Concurrent Gets of a key share
+// one load. Errors are not cached, unless the load wraps them with CacheError. A nil cache always loads.
+// A load must not Get its own key.
 func (c *TTLCache) Get(key string, ttl time.Duration, now time.Time, load func() (interface{}, error)) (interface{}, error) {
 	if c == nil {
 		return load()
 	}
 
 	c.mutex.Lock()
-	entry, ok := c.entries[key]
-	c.mutex.Unlock()
-	if ok && now.Before(entry.expires) {
-		return entry.value, nil
+	if entry, ok := c.entries[key]; ok && now.Before(entry.expires) {
+		c.mutex.Unlock()
+		return entry.value, entry.err
 	}
+	if inProgress, ok := c.loads[key]; ok {
+		c.mutex.Unlock()
+		<-inProgress.done
+		return inProgress.value, inProgress.err
+	}
+	inProgress := &ttlLoad{done: make(chan struct{})}
+	c.loads[key] = inProgress
+	c.mutex.Unlock()
+
+	var entry *ttlEntry
+	defer func() {
+		c.mutex.Lock()
+		delete(c.loads, key)
+		if entry != nil {
+			if len(c.entries) >= MaxEntries {
+				c.evict(now)
+			}
+			c.entries[key] = *entry
+		}
+		c.mutex.Unlock()
+		close(inProgress.done)
+	}()
 
 	value, err := load()
-	if err != nil {
-		return nil, err
+	var cached *cachedError
+	switch {
+	case errors.As(err, &cached):
+		value, err = nil, cached.err
+		entry = &ttlEntry{err: err, expires: now.Add(cached.ttl)}
+	case err != nil:
+		value = nil
+	default:
+		entry = &ttlEntry{value: value, expires: now.Add(ttl)}
 	}
+	inProgress.value, inProgress.err = value, err
 
-	c.mutex.Lock()
-	if len(c.entries) >= MaxEntries {
-		c.evict(now)
-	}
-	c.entries[key] = ttlEntry{value: value, expires: now.Add(ttl)}
-	c.mutex.Unlock()
-
-	return value, nil
+	return value, err
 }
 
 // Len returns the number of entries, expired ones included
